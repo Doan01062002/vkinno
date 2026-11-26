@@ -1,8 +1,8 @@
-export type StatusKind = 'order' | 'payment' | 'doc' | 'quote';
+export type StatusKind = 'order' | 'payment' | 'doc' | 'quote' | 'voucher';
 
 type Tone = 'gray' | 'blue' | 'amber' | 'violet' | 'green' | 'red';
 
-/** Nhãn tiếng Việt + màu cho từng trạng thái (khớp CHECK trong migrations/0003_admin.sql). */
+/** Nhãn tiếng Việt + màu cho từng trạng thái (khớp CHECK trong migrations/0003_admin.sql & 0010_vouchers.sql). */
 export const STATUS_LABELS: Record<StatusKind, Record<string, { label: string; tone: Tone }>> = {
   order: {
     PENDING: { label: 'Chờ xử lý', tone: 'amber' },
@@ -29,6 +29,11 @@ export const STATUS_LABELS: Record<StatusKind, Record<string, { label: string; t
     REJECTED: { label: 'Bị từ chối', tone: 'red' },
     EXPIRED: { label: 'Hết hạn', tone: 'amber' },
     CONVERTED: { label: 'Đã chuyển đơn', tone: 'violet' },
+  },
+  voucher: {
+    UNUSED: { label: 'Chưa dùng', tone: 'blue' },
+    USED: { label: 'Đã dùng', tone: 'green' },
+    DISABLED: { label: 'Đã khoá', tone: 'red' },
   },
 };
 

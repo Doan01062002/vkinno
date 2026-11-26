@@ -468,6 +468,21 @@ const ICON_SVG = {
 
       updateCartUI();
 
+      // Deep-link E-Voucher (?voucher=CODE hoặc ?promo=CODE) từ đối tác như bTaskee
+      (function captureVoucherFromUrl() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const rawCode = params.get("voucher") || params.get("promo");
+          if (!rawCode) return;
+          const code = rawCode.trim().toUpperCase();
+          if (!/^[A-Z0-9_-]{4,50}$/.test(code)) return;
+          const payload = JSON.stringify({ code, pending: true });
+          localStorage.setItem("vkinno_cart_voucher", payload);
+          sessionStorage.setItem("vkinno_cart_voucher", payload);
+          window.vkinnoShowToast(`Đã lưu mã ưu đãi ${code} — thêm sản phẩm vào giỏ để áp dụng!`);
+        } catch {}
+      })();
+
       // Live Price & Stock Sync from D1 Worker (/api/products) when Worker runtime is active
       (async function syncLiveCatalog() {
         try {

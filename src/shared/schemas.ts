@@ -292,3 +292,74 @@ export const quoteListQuery = pageQuerySchema.extend({
   status: z.enum(['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED', 'EXPIRED', 'CONVERTED']).optional(),
   customer_id: idSchema.optional(),
 });
+
+// ---------------------------------------------------------------------------
+// Chiến dịch khuyến mãi & E-Voucher (unique codes)
+// ---------------------------------------------------------------------------
+
+const optionalDateSchema = z
+  .string()
+  .trim()
+  .regex(/^(\d{4}-\d{2}-\d{2})?$/, 'Ngày phải dạng YYYY-MM-DD')
+  .transform((v) => (v === '' ? null : v))
+  .nullish();
+
+export const voucherCampaignInput = z
+  .object({
+    name: z.string().trim().min(1, 'Vui lòng nhập tên chiến dịch').max(200),
+    partner_name: z.string().trim().max(100).default(''),
+    code_prefix: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^([A-Z0-9_-]{0,12})$/, 'Tiền tố chỉ gồm chữ in hoa, số, gạch ngang/dưới (tối đa 12 ký tự)')
+      .default(''),
+    discount_type: z.enum(['PERCENT', 'FIXED']).default('PERCENT'),
+    discount_value: z.number().int().nonnegative(),
+    max_discount_vnd: z.number().int().nonnegative().nullish(),
+    min_order_vnd: vndSchema.default(0),
+    free_shipping: flag.default(0),
+    exclude_combo: flag.default(0),
+    allowed_skus: z.array(z.string().trim().min(1).max(64)).max(100).default([]),
+    max_uses_per_code: z.number().int().min(1).max(10000000).default(1),
+    starts_at: optionalDateSchema,
+    expires_at: optionalDateSchema,
+    is_active: flag.default(1),
+    note: z.string().trim().max(1000).default(''),
+  })
+  .superRefine((c, ctx) => {
+    if (c.discount_type === 'PERCENT' && c.discount_value > 100) {
+      ctx.addIssue({ code: 'custom', path: ['discount_value'], message: 'Phần trăm giảm không được vượt quá 100%' });
+    }
+    if (c.discount_value === 0 && c.free_shipping === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['discount_value'],
+        message: 'Chiến dịch cần có mức giảm > 0 hoặc bật Miễn phí vận chuyển',
+      });
+    }
+    if (c.starts_at && c.expires_at && c.starts_at > c.expires_at) {
+      ctx.addIssue({ code: 'custom', path: ['expires_at'], message: 'Ngày kết thúc phải sau ngày bắt đầu' });
+    }
+  });
+
+export type VoucherCampaignInput = z.input<typeof voucherCampaignInput>;
+
+export const voucherGenerateInput = z.object({
+  count: z.number().int().min(1).max(5000),
+  prefix: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z0-9_-]{0,12}$/, 'Tiền tố tối đa 12 ký tự chữ in hoa/số')
+    .default(''),
+  length: z.number().int().min(5).max(16).default(8),
+});
+
+export const voucherImportInput = z.object({
+  codes: z.array(z.string().trim().min(1).max(60)).min(1).max(5000),
+});
+
+export const voucherCodeListQuery = pageQuerySchema.extend({
+  status: z.enum(['UNUSED', 'USED', 'DISABLED']).optional(),
+});

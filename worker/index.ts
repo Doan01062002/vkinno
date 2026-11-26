@@ -14,6 +14,7 @@ import { withByteRange } from "./lib/range";
 import { runPancakeSync } from "./admin/pancake-sync";
 import { handleBlogPublic } from "./blog/public";
 import { runBlogDaily } from "./blog/generate";
+import { evaluateVoucher } from "./lib/vouchers";
 
 const PANCAKE_SYNC_CRON = "*/15 * * * *";
 import "./admin/routes";
@@ -276,6 +277,41 @@ function mapFuzzySku(rawText: string, bySku: Map<string, ProductRow>): ProductRo
   return undefined;
 }
 
+function resolveCartItems(
+  rawItems: unknown[],
+  bySku: Map<string, ProductRow>,
+  byId: Map<number, ProductRow>,
+  bySlug: Map<string, ProductRow>,
+): { ok: true; items: Array<{ product: ProductRow; quantity: number }> } | { ok: false; error: string } {
+  const mergedMap = new Map<string, { product: ProductRow; quantity: number }>();
+  for (const rawItem of rawItems) {
+    if (!rawItem || typeof rawItem !== "object") continue;
+    const rec = rawItem as Record<string, unknown>;
+    const qty = Number(rec.quantity ?? rec.qty ?? 0);
+    if (!Number.isInteger(qty) || qty <= 0 || qty > 200) {
+      return { ok: false, error: "Số lượng sản phẩm không hợp lệ." };
+    }
+    const prod =
+      (typeof rec.sku === "string" && rec.sku.trim() ? bySku.get(rec.sku.trim()) : undefined) ||
+      (typeof rec.slug === "string" && rec.slug.trim() ? bySlug.get(rec.slug.trim()) : undefined) ||
+      (typeof rec.id === "number" || typeof rec.product_id === "number"
+        ? byId.get(Number(rec.id ?? rec.product_id))
+        : undefined) ||
+      (typeof rec.name === "string" ? mapFuzzySku(rec.name, bySku) : undefined);
+    if (!prod) {
+      return { ok: false, error: "Có sản phẩm không tồn tại trong danh mục VKINNO." };
+    }
+    const existing = mergedMap.get(prod.sku);
+    if (existing) existing.quantity += qty;
+    else mergedMap.set(prod.sku, { product: prod, quantity: qty });
+  }
+  const items = Array.from(mergedMap.values());
+  if (items.length === 0) {
+    return { ok: false, error: "Giỏ hàng không có sản phẩm hợp lệ." };
+  }
+  return { ok: true, items };
+}
+
 /**
  * Trang quản trị là SPA: GET/HEAD tới đường dẫn không có phần mở rộng đều trả `/quan-tri/`
  * (để tải lại trang sâu vẫn đúng). Mọi phản hồi dưới /quan-tri không được lập chỉ mục hay lưu đệm.
@@ -358,6 +394,47 @@ export default {
       }
 
       // ======================================================================
+      // 1b. PUBLIC VOUCHER VALIDATE: POST /api/vouchers/validate
+      // ======================================================================
+      if (path === "/api/vouchers/validate" && method === "POST") {
+        if (!checkRateLimit(`voucher:${clientIp}`, 40, 60_000)) {
+          return jsonResponse(
+            { ok: false, error: "Bạn kiểm tra mã quá nhanh, vui lòng thử lại sau 1 phút." },
+            429
+          );
+        }
+        const parsed = await readJsonSafe<Record<string, unknown>>(request, MAX_PUBLIC_BODY_BYTES);
+        if (!parsed.ok) return jsonResponse({ ok: false, error: parsed.error }, parsed.status);
+        const body = parsed.data;
+        const voucherCode = String(body.voucher_code || body.code || "").trim();
+        if (!voucherCode) {
+          return jsonResponse({ ok: false, error: "Vui lòng nhập mã ưu đãi." }, 400);
+        }
+        const rawItems = Array.isArray(body.items) ? body.items : [];
+        if (rawItems.length === 0 || rawItems.length > 30) {
+          return jsonResponse({ ok: false, error: "Giỏ hàng đang trống, vui lòng chọn sản phẩm trước." }, 400);
+        }
+        const { bySku, byId, bySlug } = await loadCatalogWithBom(env.DB);
+        const resolved = resolveCartItems(rawItems, bySku, byId, bySlug);
+        if (!resolved.ok) return jsonResponse({ ok: false, error: resolved.error }, 400);
+
+        const evalRes = await evaluateVoucher(
+          env.DB,
+          voucherCode,
+          resolved.items.map((i) => ({
+            sku: i.product.sku,
+            is_combo: i.product.is_combo,
+            unit_price: i.product.price_vnd,
+            quantity: i.quantity,
+          }))
+        );
+        if (!evalRes.ok) {
+          return jsonResponse({ ok: false, error: evalRes.error }, 400);
+        }
+        return jsonResponse({ ok: true, voucher: evalRes.voucher }, 200);
+      }
+
+      // ======================================================================
       // 2. PUBLIC CREATE ORDER: POST /api/orders
       // ======================================================================
       if (path === "/api/orders" && method === "POST") {
@@ -427,34 +504,11 @@ export default {
         }
 
         const { bySku, byId, bySlug, bomByCombo } = await loadCatalogWithBom(env.DB);
-        const mergedMap = new Map<string, { product: ProductRow; quantity: number }>();
-
-        for (const rawItem of rawItems) {
-          if (!rawItem || typeof rawItem !== "object") continue;
-          const rec = rawItem as Record<string, unknown>;
-          const qty = Number(rec.quantity ?? rec.qty ?? 0);
-          if (!Number.isInteger(qty) || qty <= 0 || qty > 200) {
-            return jsonResponse({ ok: false, error: "Số lượng sản phẩm không hợp lệ." }, 400);
-          }
-          const prod =
-            (typeof rec.sku === "string" && rec.sku.trim() ? bySku.get(rec.sku.trim()) : undefined) ||
-            (typeof rec.slug === "string" && rec.slug.trim() ? bySlug.get(rec.slug.trim()) : undefined) ||
-            (typeof rec.id === "number" || typeof rec.product_id === "number"
-              ? byId.get(Number(rec.id ?? rec.product_id))
-              : undefined) ||
-            (typeof rec.name === "string" ? mapFuzzySku(rec.name, bySku) : undefined);
-          if (!prod) {
-            return jsonResponse({ ok: false, error: "Có sản phẩm không tồn tại trong danh mục VKINNO." }, 400);
-          }
-          const existing = mergedMap.get(prod.sku);
-          if (existing) existing.quantity += qty;
-          else mergedMap.set(prod.sku, { product: prod, quantity: qty });
+        const resolved = resolveCartItems(rawItems, bySku, byId, bySlug);
+        if (!resolved.ok) {
+          return jsonResponse({ ok: false, error: resolved.error }, 400);
         }
-
-        const normalizedItems = Array.from(mergedMap.values());
-        if (normalizedItems.length === 0) {
-          return jsonResponse({ ok: false, error: "Giỏ hàng không có sản phẩm hợp lệ." }, 400);
-        }
+        const normalizedItems = resolved.items;
         const overSku = normalizedItems.find((i) => i.quantity > WEB_MAX_UNITS_PER_SKU);
         if (overSku) {
           return jsonResponse(
@@ -480,24 +534,35 @@ export default {
           0
         );
 
-        // Freeship rule: computed strictly on subtotal BEFORE discount (>= 199.000đ -> 0đ, else 25.000đ)
-        const shippingFeeVnd = subtotalVnd >= FREESHIP_THRESHOLD_VND ? 0 : FLAT_SHIPPING_FEE_VND;
-
         let discountVnd = 0;
         let appliedVoucher = "";
-        if (voucherCode === "KHACHCU10" || voucherCode === "VKINNO10") {
-          discountVnd = Math.round(subtotalVnd * 0.1);
-          appliedVoucher = voucherCode;
-        } else if (voucherCode !== "") {
-          return jsonResponse(
-            { ok: false, error: `Mã ưu đãi "${voucherCode}" không tồn tại hoặc đã hết hạn.` },
-            400
+        let voucherFreeShipping = false;
+        if (voucherCode !== "") {
+          const evalRes = await evaluateVoucher(
+            env.DB,
+            voucherCode,
+            normalizedItems.map((i) => ({
+              sku: i.product.sku,
+              is_combo: i.product.is_combo,
+              unit_price: i.product.price_vnd,
+              quantity: i.quantity,
+            }))
           );
+          if (!evalRes.ok) {
+            return jsonResponse({ ok: false, error: evalRes.error }, 400);
+          }
+          discountVnd = evalRes.voucher.discount_vnd;
+          appliedVoucher = evalRes.voucher.code;
+          voucherFreeShipping = evalRes.voucher.free_shipping;
         }
+
+        // Freeship rule: >= 199.000đ BEFORE discount OR campaign enables free_shipping -> 0đ, else 25.000đ
+        const shippingFeeVnd =
+          subtotalVnd >= FREESHIP_THRESHOLD_VND || voucherFreeShipping ? 0 : FLAT_SHIPPING_FEE_VND;
 
         const totalAmount = Math.max(0, subtotalVnd - discountVnd + shippingFeeVnd);
 
-        // Một batch nguyên tử: upsert khách + đơn + dòng hàng + giữ hàng (createOrder dùng chung với trang quản trị).
+        // Một batch nguyên tử: upsert khách + đơn + dòng hàng + giữ hàng + khoá mã voucher.
         let orderCode: string;
         try {
           const created = await createOrder(
@@ -522,7 +587,7 @@ export default {
               voucher_code: appliedVoucher,
               payment_method: paymentMethod,
             },
-            { source: "WEB", userId: null }
+            { source: "WEB", userId: null, redeemVoucherCode: appliedVoucher || undefined }
           );
           orderCode = created.order_code;
         } catch (e) {

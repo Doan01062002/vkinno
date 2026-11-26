@@ -12,6 +12,8 @@ export const TABLE_ORDER = [
   'suppliers',
   'products',
   'bom_items',
+  'voucher_campaigns',
+  'vouchers',
   'orders',
   'order_items',
   'quotes',

@@ -8,6 +8,7 @@ import {
   Package,
   Settings,
   ShoppingCart,
+  Ticket,
   Users,
   Wallet,
   Warehouse,
@@ -39,6 +40,8 @@ import { StockDocs } from './pages/StockDocs';
 import { StockMovement } from './pages/StockMovement';
 import { SupplierDetail } from './pages/SupplierDetail';
 import { Suppliers } from './pages/Suppliers';
+import { VoucherCampaignDetail } from './pages/VoucherCampaignDetail';
+import { Vouchers } from './pages/Vouchers';
 
 /** Mục menu trái (spec mục 10). `slug` là đoạn đầu đường dẫn dưới /quan-tri. */
 export interface MenuItem {
@@ -58,6 +61,7 @@ export const MENU: MenuItem[] = [
   { slug: 'san-pham', label: 'Sản phẩm', icon: Package },
   { slug: 'kho', label: 'Kho', icon: Warehouse },
   { slug: 'nha-cung-cap', label: 'Nhà cung cấp', icon: Building2 },
+  { slug: 'khuyen-mai', label: 'Khuyến mãi', icon: Ticket, adminOnly: true },
   { slug: 'bai-viet', label: 'Bài viết', icon: Newspaper, adminOnly: true },
   { slug: 'bao-cao', label: 'Báo cáo', icon: BarChart3, adminOnly: true },
   { slug: 'cai-dat', label: 'Cài đặt', icon: Settings, adminOnly: true },
@@ -97,6 +101,7 @@ const SCREENS: Record<string, ReactNode> = {
   'nha-cung-cap': <Suppliers />,
   'bao-gia': <Quotes />,
   'cong-no': <Debts />,
+  'khuyen-mai': <Vouchers />,
   'bai-viet': <Blog tab="posts" />,
 };
 
@@ -113,6 +118,7 @@ export const ROUTES: ScreenRoute[] = [
   { path: 'kho/phieu/:id', title: 'Chi tiết phiếu', section: 'kho', element: <StockDocEdit /> },
   { path: 'khach-hang/:id', title: 'Chi tiết khách', section: 'khach-hang', element: <CustomerDetail /> },
   { path: 'nha-cung-cap/:id', title: 'Chi tiết nhà cung cấp', section: 'nha-cung-cap', element: <SupplierDetail /> },
+  { path: 'khuyen-mai/:id', title: 'Chi tiết chiến dịch', section: 'khuyen-mai', element: <VoucherCampaignDetail /> },
   { path: 'bao-gia/moi', title: 'Tạo báo giá', section: 'bao-gia', element: <QuoteEdit /> },
   { path: 'bao-gia/:id', title: 'Chi tiết báo giá', section: 'bao-gia', element: <QuoteEdit /> },
   { path: 'cong-no/:customerId', title: 'Chi tiết công nợ', section: 'cong-no', element: <DebtDetail /> },

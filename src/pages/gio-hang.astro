@@ -103,13 +103,13 @@ const trashIcon = svg("trash-2", "text-base");
           <!-- Voucher Input Section -->
           <div class="space-y-2" id="voucher-box">
             <label for="cart-voucher-input" class="block text-xs font-extrabold text-[#475569] uppercase tracking-wider">
-              Mã ưu đãi (VD: KHACHCU10)
+              Mã ưu đãi / E-Voucher (VD: KHACHCU10 hoặc mã đối tác)
             </label>
             <div class="flex gap-2">
               <input
                 type="text"
                 id="cart-voucher-input"
-                placeholder="Nhập KHACHCU10 hoặc VKINNO10"
+                placeholder="Nhập mã ưu đãi hoặc E-Voucher"
                 class="w-full p-2.5 border border-[#CBD5E1] rounded-xl text-base sm:text-xs font-bold uppercase bg-[#F8FAFC] focus:outline-none focus:border-[#1E2B6B] focus:bg-white transition-all text-[#0F172A]"
               />
               <button
@@ -129,9 +129,9 @@ const trashIcon = svg("trash-2", "text-base");
               <span>Tạm tính (đã gồm VAT 8%)</span>
               <span class="text-[#0F172A] font-extrabold tabular-nums" id="cart-subtotal">0 ₫</span>
             </div>
-            <div id="voucher-discount-row" class="hidden justify-between items-center text-[#047857] font-bold">
+            <div id="voucher-discount-row" class="hidden justify-between items-center gap-3 text-[#047857] font-bold">
               <span id="voucher-label">Mã ưu đãi (-10%)</span>
-              <span id="cart-discount" class="tabular-nums">-0 ₫</span>
+              <span id="cart-discount" class="tabular-nums whitespace-nowrap shrink-0">-0 ₫</span>
             </div>
             <div class="flex justify-between items-center">
               <span>Phí vận chuyển</span>
@@ -161,16 +161,47 @@ const trashIcon = svg("trash-2", "text-base");
   <script define:vars={{ productLookup, freeshipThreshold, defaultShipping, trashIcon }}>
     const formatVND = (num) => new Intl.NumberFormat("vi-VN").format(Math.round(num)) + " ₫";
 
-    function updateFreeshipBar(subtotal) {
+    function readStoredVoucher() {
+      const raw = sessionStorage.getItem("vkinno_cart_voucher") || localStorage.getItem("vkinno_cart_voucher");
+      if (!raw) return null;
+      try {
+        const parsed = JSON.parse(raw);
+        return parsed && parsed.code ? parsed : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function saveStoredVoucher(v) {
+      if (!v) {
+        sessionStorage.removeItem("vkinno_cart_voucher");
+        localStorage.removeItem("vkinno_cart_voucher");
+        return;
+      }
+      const s = JSON.stringify(v);
+      sessionStorage.setItem("vkinno_cart_voucher", s);
+      localStorage.setItem("vkinno_cart_voucher", s);
+    }
+
+    function updateFreeshipBar(subtotal, voucherFreeShip = false, voucherCode = "") {
       const statusText = document.getElementById("freeship-status-text");
       const badge = document.getElementById("freeship-badge");
       const barFill = document.getElementById("freeship-bar-fill");
       const upsellActions = document.getElementById("freeship-upsell-actions");
 
-      const pct = Math.min(100, Math.round((subtotal / freeshipThreshold) * 100));
+      const pct = voucherFreeShip ? 100 : Math.min(100, Math.round((subtotal / freeshipThreshold) * 100));
       if (barFill) barFill.style.width = `${pct}%`;
 
-      if (subtotal >= freeshipThreshold) {
+      if (voucherFreeShip && subtotal > 0) {
+        if (statusText) {
+          statusText.innerHTML = `<span class="text-[#047857] font-extrabold">🎉 Mã ưu đãi ${voucherCode} đã mở khóa MIỄN PHÍ VẬN CHUYỂN (0 ₫) cho đơn hàng của bạn!</span>`;
+        }
+        if (badge) {
+          badge.textContent = "FREESHIP TỪ MÃ 0 ₫";
+          badge.className = "text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-[#ECFDF5] text-[#047857] tabular-nums";
+        }
+        if (upsellActions) upsellActions.classList.add("hidden");
+      } else if (subtotal >= freeshipThreshold) {
         if (statusText) {
           statusText.innerHTML = `<span class="text-[#047857] font-extrabold">🎉 Chúc mừng! Đơn hàng đã đủ điều kiện MIỄN PHÍ VẬN CHUYỂN toàn quốc (giữ nguyên kể cả khi áp mã KHACHCU10).</span>`;
         }
@@ -194,6 +225,22 @@ const trashIcon = svg("trash-2", "text-base");
       }
     }
 
+    async function validateVoucherOnServer(code, cart) {
+      const resp = await fetch("/api/vouchers/validate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          voucher_code: code,
+          items: cart.map((i) => ({ sku: i.sku || "", slug: i.slug || "", name: i.name, quantity: i.quantity })),
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok || !data.ok) {
+        return { ok: false, error: data.error || "Mã ưu đãi không hợp lệ hoặc đã hết hạn." };
+      }
+      return { ok: true, voucher: data.voucher };
+    }
+
     function renderPageCart() {
       const cart = JSON.parse(localStorage.getItem("vkinno_cart") || "[]");
       const emptyBox = document.getElementById("cart-page-empty");
@@ -202,7 +249,10 @@ const trashIcon = svg("trash-2", "text-base");
       const voucherInput = document.getElementById("cart-voucher-input");
 
       const subtotal = cart.reduce((sum, item) => sum + item.price * item.quantity, 0);
-      updateFreeshipBar(subtotal);
+      const storedVoucher = readStoredVoucher();
+      const voucherFreeShip = Boolean(storedVoucher && !storedVoucher.pending && storedVoucher.free_shipping);
+      const activeCode = storedVoucher && !storedVoucher.pending ? storedVoucher.code : "";
+      updateFreeshipBar(subtotal, voucherFreeShip, activeCode);
 
       if (cart.length === 0) {
         if (emptyBox) emptyBox.classList.remove("hidden");
@@ -276,21 +326,17 @@ const trashIcon = svg("trash-2", "text-base");
           .join("");
       }
 
-      // Freeship evaluated on subtotal BEFORE voucher discount!
-      const shipping = subtotal >= freeshipThreshold ? 0 : defaultShipping;
+      // Freeship evaluated on subtotal BEFORE voucher discount OR when voucher provides free_shipping!
+      const shipping = subtotal >= freeshipThreshold || voucherFreeShip ? 0 : defaultShipping;
 
       let voucherDiscount = 0;
-      let activeCode = "";
-      const storedVoucher = sessionStorage.getItem("vkinno_cart_voucher");
-      if (storedVoucher) {
-        try {
-          const v = JSON.parse(storedVoucher);
-          if (v.code === "KHACHCU10" || v.code === "VKINNO10") {
-            activeCode = v.code;
-            voucherDiscount = Math.round(subtotal * 0.1);
-            if (voucherInput && !voucherInput.value) voucherInput.value = activeCode;
-          }
-        } catch {}
+      let voucherLabelText = "Mã ưu đãi";
+      if (storedVoucher && !storedVoucher.pending) {
+        voucherDiscount = Number(storedVoucher.discount_vnd || 0);
+        voucherLabelText = `Mã ${storedVoucher.code} (${storedVoucher.label || "Ưu đãi"})`;
+        if (voucherInput && !voucherInput.value) voucherInput.value = storedVoucher.code;
+      } else if (storedVoucher && storedVoucher.pending && voucherInput && !voucherInput.value) {
+        voucherInput.value = storedVoucher.code;
       }
 
       const total = Math.max(0, subtotal - voucherDiscount + shipping);
@@ -304,20 +350,49 @@ const trashIcon = svg("trash-2", "text-base");
 
       if (subtotalEl) subtotalEl.textContent = formatVND(subtotal);
       if (shippingEl) {
-        shippingEl.textContent = shipping === 0 ? "Miễn phí (0 ₫)" : formatVND(shipping);
+        shippingEl.textContent = shipping === 0 ? (voucherFreeShip ? "Miễn phí từ mã (0 ₫)" : "Miễn phí (0 ₫)") : formatVND(shipping);
         shippingEl.className = shipping === 0 ? "text-[#047857] font-extrabold tabular-nums" : "text-[#0F172A] font-extrabold tabular-nums";
       }
       if (totalEl) totalEl.textContent = formatVND(total);
 
-      if (voucherDiscount > 0 && discountRow && discountEl) {
+      if ((voucherDiscount > 0 || voucherFreeShip) && discountRow && discountEl) {
         discountRow.classList.remove("hidden");
         discountRow.classList.add("flex");
-        if (voucherLabel) voucherLabel.textContent = `Mã ${activeCode} (-10%)`;
-        discountEl.textContent = "-" + formatVND(voucherDiscount);
+        if (voucherLabel) voucherLabel.textContent = voucherLabelText;
+        discountEl.textContent = voucherDiscount > 0 ? "-" + formatVND(voucherDiscount) : "Freeship";
       } else if (discountRow) {
         discountRow.classList.add("hidden");
         discountRow.classList.remove("flex");
       }
+    }
+
+    async function revalidateCartVoucher(showFeedback = false) {
+      const stored = readStoredVoucher();
+      const cart = JSON.parse(localStorage.getItem("vkinno_cart") || "[]");
+      const voucherMsg = document.getElementById("voucher-msg");
+      if (!stored || !stored.code || cart.length === 0) {
+        renderPageCart();
+        return;
+      }
+      try {
+        const res = await validateVoucherOnServer(stored.code, cart);
+        if (res.ok) {
+          saveStoredVoucher(res.voucher);
+          if (showFeedback && voucherMsg) {
+            voucherMsg.textContent = `Đã áp dụng mã ${res.voucher.code}: ${res.voucher.label}.`;
+            voucherMsg.className = "text-xs font-semibold text-[#047857] block";
+          }
+        } else {
+          saveStoredVoucher(null);
+          if (voucherMsg) {
+            voucherMsg.textContent = res.error;
+            voucherMsg.className = "text-xs font-semibold text-[#C81E1E] block";
+          }
+        }
+      } catch {
+        // Giữ nguyên nếu mất mạng tạm thời
+      }
+      renderPageCart();
     }
 
     window.vkinnoPageUpdateQty = function (idx, delta) {
@@ -327,7 +402,7 @@ const trashIcon = svg("trash-2", "text-base");
       if (cart[idx].quantity <= 0) cart.splice(idx, 1);
       localStorage.setItem("vkinno_cart", JSON.stringify(cart));
       if (window.vkinnoUpdateCartUI) window.vkinnoUpdateCartUI();
-      renderPageCart();
+      void revalidateCartVoucher(false);
     };
 
     window.vkinnoPageRemove = function (idx) {
@@ -335,7 +410,7 @@ const trashIcon = svg("trash-2", "text-base");
       cart.splice(idx, 1);
       localStorage.setItem("vkinno_cart", JSON.stringify(cart));
       if (window.vkinnoUpdateCartUI) window.vkinnoUpdateCartUI();
-      renderPageCart();
+      void revalidateCartVoucher(false);
     };
 
     document.getElementById("btn-cart-add-glass-45k")?.addEventListener("click", () => {
@@ -400,30 +475,49 @@ const trashIcon = svg("trash-2", "text-base");
     const voucherInput = document.getElementById("cart-voucher-input");
     const voucherMsg = document.getElementById("voucher-msg");
 
-    applyVoucherBtn?.addEventListener("click", () => {
+    applyVoucherBtn?.addEventListener("click", async () => {
       const code = voucherInput?.value?.trim().toUpperCase();
       if (!code) {
-        sessionStorage.removeItem("vkinno_cart_voucher");
+        saveStoredVoucher(null);
         if (voucherMsg) voucherMsg.className = "hidden";
         renderPageCart();
         return;
       }
-      if (code === "KHACHCU10" || code === "VKINNO10") {
-        sessionStorage.setItem("vkinno_cart_voucher", JSON.stringify({ code, name: "Giảm 10% giá trị hàng hóa" }));
-        if (voucherMsg) {
-          voucherMsg.textContent = `Đã áp dụng mã ${code}: Giảm 10% (vẫn giữ nguyên Freeship nếu tạm tính từ 199.000 ₫).`;
-          voucherMsg.className = "text-xs font-semibold text-[#047857] block";
+      const cart = JSON.parse(localStorage.getItem("vkinno_cart") || "[]");
+      if (cart.length === 0) return;
+
+      applyVoucherBtn.setAttribute("disabled", "true");
+      const origText = applyVoucherBtn.textContent;
+      applyVoucherBtn.textContent = "Đang kiểm tra...";
+      try {
+        const res = await validateVoucherOnServer(code, cart);
+        if (res.ok) {
+          saveStoredVoucher(res.voucher);
+          if (voucherMsg) {
+            voucherMsg.textContent = `Đã áp dụng mã ${res.voucher.code}: ${res.voucher.label}.`;
+            voucherMsg.className = "text-xs font-semibold text-[#047857] block";
+          }
+        } else {
+          saveStoredVoucher(null);
+          if (voucherMsg) {
+            voucherMsg.textContent = res.error;
+            voucherMsg.className = "text-xs font-semibold text-[#C81E1E] block";
+          }
         }
-      } else {
+      } catch {
         if (voucherMsg) {
-          voucherMsg.textContent = "Mã ưu đãi không tồn tại. Bạn có thể dùng mã KHACHCU10 trên thẻ cảm ơn VKINNO.";
+          voucherMsg.textContent = "Không kiểm tra được mã ưu đãi. Vui lòng thử lại.";
           voucherMsg.className = "text-xs font-semibold text-[#C81E1E] block";
         }
+      } finally {
+        applyVoucherBtn.removeAttribute("disabled");
+        applyVoucherBtn.textContent = origText || "Áp dụng";
       }
       renderPageCart();
     });
 
-    window.addEventListener("vkinno-live-catalog", renderPageCart);
+    window.addEventListener("vkinno-live-catalog", () => void revalidateCartVoucher(false));
     renderPageCart();
+    void revalidateCartVoucher(false);
   </script>
 </Layout>

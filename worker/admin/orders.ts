@@ -34,6 +34,7 @@ import {
   type Line,
 } from './inventory';
 import { isCheckError, isUniqueError } from '../lib/db-errors';
+import { evaluateVoucher, redeemVoucherStmt, restoreVoucherStmt } from '../lib/vouchers';
 import { marketplaceReceiptStmts, paymentStatusSql } from './payments';
 import { route } from './router';
 
@@ -109,6 +110,7 @@ interface OrderRow {
   order_status: OrderStatus;
   stock_deducted: number;
   shipping_fee_vnd: number;
+  voucher_code: string;
   items_stamp: string;
 }
 
@@ -121,7 +123,7 @@ interface ItemRow {
 async function loadOrder(db: D1Database, id: number): Promise<OrderRow> {
   const row = await db
     .prepare(
-      `SELECT id, order_code, order_status, stock_deducted, shipping_fee_vnd, ${ITEMS_STAMP} AS items_stamp FROM orders WHERE id = ?`,
+      `SELECT id, order_code, order_status, stock_deducted, shipping_fee_vnd, voucher_code, ${ITEMS_STAMP} AS items_stamp FROM orders WHERE id = ?`,
     )
     .bind(id)
     .first<OrderRow>();
@@ -298,6 +300,8 @@ export interface CreateOrderOpts {
   quoteCode?: string;
   /** Chỉ dùng khi source = 'IMPORT': thời điểm đặt hàng của sàn, UTC `YYYY-MM-DD HH:MM:SS`. */
   createdAt?: string;
+  /** Mã E-Voucher cần khoá nguyên tử trong cùng batch tạo đơn (từ WEB). */
+  redeemVoucherCode?: string;
 }
 
 /**
@@ -369,12 +373,14 @@ export async function createOrder(
           ),
         ...insertItemStmts(db, byCode, [orderCode], p.items),
         ...stockStmts,
+        ...(opts.redeemVoucherCode ? [redeemVoucherStmt(db, opts.redeemVoucherCode, orderCode, p.phone)] : []),
         auditStmt(db, opts.userId, 'order.create', 'order', orderCode, {
           source: opts.source,
           channel: input.channel,
           status,
           total_amount: p.total,
           ...(opts.quoteId === undefined ? {} : { quote_id: opts.quoteId, quote_code: opts.quoteCode }),
+          ...(opts.redeemVoucherCode ? { voucher_code: opts.redeemVoucherCode } : {}),
         }),
       ]);
       break;
@@ -387,6 +393,14 @@ export async function createOrder(
       }
       if (isCheckError(e)) {
         if (opts.quoteId !== undefined && !(await quoteIsConvertible(db, opts.quoteId))) throw quoteNotConvertible();
+        if (opts.redeemVoucherCode) {
+          const vc = await evaluateVoucher(
+            db,
+            opts.redeemVoucherCode,
+            p.items.map((i) => ({ sku: i.sku, is_combo: 0, unit_price: i.unit_price, quantity: i.quantity })),
+          );
+          if (!vc.ok) throw new ApiError(409, 'VOUCHER_UNAVAILABLE', vc.error);
+        }
         throw new ApiError(409, 'STOCK_CONFLICT', await stockConflictMessage(db, p.lines));
       }
       throw e;
@@ -486,9 +500,15 @@ async function transitionStmts(
       // Đơn sàn: sàn đã thu hộ, tự ghi nhận phần còn thiếu (SQL tính số tiền lúc chạy batch).
       return marketplaceReceiptStmts(db, order.id);
     case 'PENDING>CANCELLED':
-      return releaseStmts(db, lines);
+      return [
+        ...releaseStmts(db, lines),
+        ...(order.voucher_code ? [restoreVoucherStmt(db, order.voucher_code, order.order_code)] : []),
+      ];
     case 'PACKED>CANCELLED':
-      return deducted ? restockStmts(db, lines, 'CANCEL_RESTOCK', ref('ORDER')) : [];
+      return [
+        ...(deducted ? restockStmts(db, lines, 'CANCEL_RESTOCK', ref('ORDER')) : []),
+        ...(order.voucher_code ? [restoreVoucherStmt(db, order.voucher_code, order.order_code)] : []),
+      ];
     case 'SHIPPING>RETURNED':
     case 'COMPLETED>RETURNED': {
       const { restock, damaged } = splitReturnLines(items, opts.returnLines);
