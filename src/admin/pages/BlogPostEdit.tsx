@@ -10,6 +10,7 @@ import { useToast } from '../components/Toast';
 import { ApiClientError, apiFetch, errorMessage } from '../lib/api';
 import { formatDate, formatNumber } from '../lib/format';
 import { BLOG_SKUS, PostStatusBadge, parseList, type PostDetail, type PostStatus } from './blog/types';
+import { ImageUploader } from './products/ImageUploader';
 
 interface FormState {
   title: string;
@@ -333,7 +334,7 @@ export function BlogPostEdit() {
 
           <section className="space-y-3 rounded-xl border border-line bg-surface p-4">
             <h2 className="text-sm font-semibold text-fg">Ảnh & sản phẩm</h2>
-            {form.image_url && <img src={form.image_url} alt="" className="aspect-[16/9] w-full rounded-lg border border-line object-cover" />}
+            <ImageUploader value={form.image_url} onChange={(url) => set('image_url', url)} />
             <Field label="Đường dẫn ảnh" htmlFor="bp-img">
               <input id="bp-img" className={inputClass} value={form.image_url} onChange={(e) => set('image_url', e.target.value)} />
             </Field>

@@ -1,5 +1,11 @@
 /// <reference types="@cloudflare/workers-types" />
 
+export interface CompressedImage {
+  bytes: Uint8Array;
+  type: 'image/jpeg' | 'image/png' | 'image/webp';
+  ext: 'jpg' | 'png' | 'webp';
+}
+
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
@@ -8,6 +14,8 @@ export interface Env {
    * phải qua `requireFiles()` hoặc kiểm tra `if (!env.FILES)` trước.
    */
   FILES: R2Bucket;
+  /** Tuỳ chọn trên Node/VPS: nén & đổi kích thước ảnh khi tải lên để tiết kiệm dung lượng ổ đĩa. */
+  COMPRESS_IMAGE?: (bytes: Uint8Array, mimeType: string) => Promise<CompressedImage | null>;
   ADMIN_PASSWORD?: string;
   ADMIN_SESSION_SECRET?: string;
   SEPAY_WEBHOOK_API_KEY?: string;

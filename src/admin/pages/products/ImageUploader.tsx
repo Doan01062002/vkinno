@@ -4,8 +4,40 @@ import { Button } from '../../components/Button';
 import { useToast } from '../../components/Toast';
 import { apiFetch } from '../../lib/api';
 
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_RAW_BYTES = 20 * 1024 * 1024;
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const MAX_DIM = 1600;
 const TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+function formatSize(bytes: number): string {
+  return bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+/** Co kích thước (tối đa 1600px) và nén WebP phía trình duyệt; bỏ qua an toàn nếu môi trường không hỗ trợ Canvas. */
+async function compressInBrowser(file: File): Promise<File> {
+  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') return file;
+  let bitmap: ImageBitmap | null = null;
+  try {
+    bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, MAX_DIM / Math.max(bitmap.width, bitmap.height));
+    const width = Math.max(1, Math.round(bitmap.width * scale));
+    const height = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return file;
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/webp', 0.82));
+    if (!blob || blob.size >= file.size) return file;
+    const base = file.name.replace(/\.[^.]+$/, '') || 'image';
+    return new File([blob], `${base}.webp`, { type: 'image/webp' });
+  } catch {
+    return file;
+  } finally {
+    bitmap?.close?.();
+  }
+}
 
 export interface ImageUploaderProps {
   /** Đường dẫn ảnh hiện tại (`/files/products/…` hoặc URL ngoài). */
@@ -13,7 +45,7 @@ export interface ImageUploaderProps {
   onChange: (url: string) => void;
 }
 
-/** Chọn ảnh → xem trước ngay (object URL) → tải lên POST /uploads/image → dùng URL /files. */
+/** Chọn ảnh → tự co & nén WebP → xem trước → tải lên POST /uploads/image → dùng URL /files. */
 export function ImageUploader({ value, onChange }: ImageUploaderProps) {
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -27,27 +59,39 @@ export function ImageUploader({ value, onChange }: ImageUploaderProps) {
   };
   useEffect(() => release, []);
 
-  const upload = async (file: File) => {
-    if (!TYPES.includes(file.type)) return toast.error('Chỉ chấp nhận ảnh JPEG, PNG hoặc WebP.');
-    if (file.size > MAX_BYTES) return toast.error('Ảnh vượt quá 5 MB.');
+  const upload = async (rawFile: File) => {
+    if (!TYPES.includes(rawFile.type)) return toast.error('Chỉ chấp nhận ảnh JPEG, PNG hoặc WebP.');
+    if (rawFile.size > MAX_RAW_BYTES) return toast.error('Ảnh gốc quá lớn (tối đa 20 MB).');
     release();
     if (typeof URL.createObjectURL === 'function') {
-      objectUrl.current = URL.createObjectURL(file);
+      objectUrl.current = URL.createObjectURL(rawFile);
       setPreview(objectUrl.current);
     }
     setUploading(true);
     try {
+      const prepared = await compressInBrowser(rawFile);
+      if (prepared.size > MAX_UPLOAD_BYTES) {
+        setPreview(null);
+        release();
+        return toast.error('Ảnh sau khi nén vẫn vượt quá 5 MB.');
+      }
       const form = new FormData();
-      form.append('file', file);
-      const res = await apiFetch<{ key: string; url: string }>('/uploads/image', { method: 'POST', body: form });
+      form.append('file', prepared);
+      const res = await apiFetch<{ key: string; url: string; size?: number }>('/uploads/image', {
+        method: 'POST',
+        body: form,
+      });
       onChange(res.url);
       setPreview(null);
       release();
-      toast.success('Đã tải ảnh lên.');
+      const finalSize = res.size ?? prepared.size;
+      const savedNote =
+        finalSize < rawFile.size ? ` (nén ${formatSize(rawFile.size)} → ${formatSize(finalSize)})` : '';
+      toast.success(`Đã tải ảnh lên${savedNote}.`);
     } catch (e) {
       setPreview(null);
       release();
-      toast.error(e, { action: { label: 'Thử lại', onClick: () => void upload(file) } });
+      toast.error(e, { action: { label: 'Thử lại', onClick: () => void upload(rawFile) } });
     } finally {
       setUploading(false);
     }
@@ -80,7 +124,7 @@ export function ImageUploader({ value, onChange }: ImageUploaderProps) {
           {uploading ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <ImagePlus size={14} aria-hidden />}
           {uploading ? 'Đang tải lên…' : value ? 'Đổi ảnh' : 'Tải ảnh lên'}
         </Button>
-        <p className="text-xs text-muted">JPEG, PNG hoặc WebP, tối đa 5 MB.</p>
+        <p className="text-xs text-muted">JPEG, PNG hoặc WebP; tự động nén WebP để tiết kiệm dung lượng.</p>
       </div>
     </div>
   );

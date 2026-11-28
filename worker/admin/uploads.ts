@@ -74,12 +74,33 @@ route('POST', '/uploads/image', async ({ env, req, user }) => {
   const bytes = new Uint8Array(await file.arrayBuffer());
   if (sniff(bytes) !== kind.type) throw unsupported();
 
-  const key = `products/${crypto.randomUUID()}.${kind.ext}`;
-  await files.put(key, bytes, { httpMetadata: { contentType: kind.type } });
+  let outBytes = bytes;
+  let outKind = kind;
+  if (env.COMPRESS_IMAGE) {
+    try {
+      const compressed = await env.COMPRESS_IMAGE(bytes, kind.type);
+      if (compressed && compressed.bytes.byteLength > 0 && compressed.bytes.byteLength < outBytes.byteLength) {
+        const nextKind = KINDS.find((k) => k.type === compressed.type);
+        if (nextKind && sniff(compressed.bytes) === nextKind.type) {
+          outBytes = new Uint8Array(compressed.bytes);
+          outKind = nextKind;
+        }
+      }
+    } catch (e) {
+      console.error('[upload] Nén ảnh thất bại, giữ bản gốc:', e);
+    }
+  }
+
+  const key = `products/${crypto.randomUUID()}.${outKind.ext}`;
+  await files.put(key, outBytes, { httpMetadata: { contentType: outKind.type } });
   await env.DB.batch([
-    auditStmt(env.DB, user.id, 'upload.image', 'file', key, { size: bytes.byteLength, type: kind.type }),
+    auditStmt(env.DB, user.id, 'upload.image', 'file', key, {
+      size: outBytes.byteLength,
+      original_size: bytes.byteLength,
+      type: outKind.type,
+    }),
   ]);
-  return ok({ key, url: `/files/${key}` });
+  return ok({ key, url: `/files/${key}`, size: outBytes.byteLength, original_size: bytes.byteLength });
 });
 
 /** Phục vụ công khai ảnh sản phẩm; chỉ khoá `products/` (cùng bucket còn có backups/). */
