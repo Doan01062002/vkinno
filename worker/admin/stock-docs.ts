@@ -1,10 +1,11 @@
+import { hasUserPermission } from '../../src/shared/permissions';
 import { stockDocInput, stockDocListQuery, idSchema, type StockDocInput } from '../../src/shared/schemas';
 import { isCheckError } from '../lib/db-errors';
 import { ApiError, ok, parseBody, parseQuery } from '../lib/http';
 import { docCode } from '../lib/codes';
 import { mirrorEvent } from '../lib/notify';
 import { auditStmt } from './audit';
-import type { AdminCtx } from './auth';
+import type { AdminCtx, SessionUser } from './auth';
 import {
   adjustStmts,
   issueStmts,
@@ -35,10 +36,17 @@ function invalidState(status: string): ApiError {
   return new ApiError(409, 'INVALID_STATE', `Phiếu ${label}, không thể thao tác.`, { status });
 }
 
-/** Phiếu nhập (giá vốn) chỉ ADMIN được tạo, sửa, ghi sổ, huỷ. */
-function assertCanHandle(user: { role: string }, type: DocType): void {
-  if (type === 'RECEIPT' && user.role !== 'ADMIN') {
-    throw new ApiError(403, 'FORBIDDEN', 'Chỉ quản trị viên được thao tác với phiếu nhập kho.');
+/** Phiếu nhập (giá vốn) kiểm quyền `inventory.receipt`, phiếu khác kiểm quyền `inventory.issue`. */
+function assertCanHandle(user: SessionUser, type: DocType): void {
+  const perm = type === 'RECEIPT' ? 'inventory.receipt' : 'inventory.issue';
+  if (!hasUserPermission(user, perm)) {
+    throw new ApiError(
+      403,
+      'FORBIDDEN',
+      type === 'RECEIPT'
+        ? 'Chỉ quản trị viên hoặc người được cấp quyền mới thao tác phiếu nhập kho.'
+        : 'Bạn chưa được cấp quyền lập/xử lý phiếu kho.',
+    );
   }
 }
 
@@ -177,9 +185,11 @@ route('GET', '/stock-docs', async ({ env, url }) => {
     page: q.page,
     page_size: q.page_size,
   });
-});
+}, { permission: ['inventory.view', 'inventory.issue', 'inventory.receipt'] });
 
-route('GET', '/stock-docs/:id', async (c) => ok(await docDetail(c.env.DB, parseId(c))));
+route('GET', '/stock-docs/:id', async (c) => ok(await docDetail(c.env.DB, parseId(c))), {
+  permission: ['inventory.view', 'inventory.issue', 'inventory.receipt'],
+});
 
 route('POST', '/stock-docs', async ({ env, req, user }) => {
   const input = await parseBody(req, stockDocInput);
@@ -200,7 +210,7 @@ route('POST', '/stock-docs', async ({ env, req, user }) => {
   ]);
   const row = await env.DB.prepare('SELECT id FROM stock_docs WHERE code = ?').bind(code).first<{ id: number }>();
   return ok(await docDetail(env.DB, row!.id), 201);
-});
+}, { permission: ['inventory.issue', 'inventory.receipt'] });
 
 route('PUT', '/stock-docs/:id', async (c) => {
   const { env, req, user } = c;
@@ -231,7 +241,7 @@ route('PUT', '/stock-docs/:id', async (c) => {
     throw e;
   }
   return ok(await docDetail(env.DB, id));
-});
+}, { permission: ['inventory.issue', 'inventory.receipt'] });
 
 /** Câu lệnh tồn kho của phiếu + dòng để dựng thông điệp xung đột nếu CHECK lỗi. */
 function inventoryStmts(db: D1Database, doc: DocRow, lines: DocLine[], userId: number): D1PreparedStatement[] {
@@ -294,7 +304,7 @@ route('POST', '/stock-docs/:id/post', async (c) => {
   }
   mirrorEvent(env, ctx, 'stock_doc.posted', { doc_code: doc.code, doc_type: doc.type, posted_by: user.id });
   return ok(await docDetail(env.DB, id));
-});
+}, { permission: ['inventory.issue', 'inventory.receipt'] });
 
 route('POST', '/stock-docs/:id/cancel', async (c) => {
   const { env, user } = c;
@@ -312,4 +322,4 @@ route('POST', '/stock-docs/:id/cancel', async (c) => {
     throw e;
   }
   return ok(await docDetail(env.DB, id));
-});
+}, { permission: ['inventory.issue', 'inventory.receipt'] });

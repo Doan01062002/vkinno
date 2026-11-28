@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hasUserPermission, resolveEffectivePermissions, type PermissionKey } from '../../src/shared/permissions';
 import type { Env } from '../lib/env';
 import { ApiError, fail, ok, parseBody } from '../lib/http';
 import { auditStmt } from './audit';
@@ -6,6 +7,7 @@ import {
   clearSessionCookie,
   hashPassword,
   readSession,
+  requirePermission,
   requireRole,
   sessionCookie,
   signSession,
@@ -23,6 +25,7 @@ interface RouteDef {
   segments: string[];
   handler: Handler;
   role?: Role;
+  permission?: PermissionKey | readonly PermissionKey[];
   public?: boolean;
   staffNonJson?: boolean;
 }
@@ -34,13 +37,19 @@ export function route(
   method: string,
   pattern: string,
   handler: Handler,
-  opts: { role?: Role; public?: boolean; staffNonJson?: boolean } = {},
+  opts: {
+    role?: Role;
+    permission?: PermissionKey | readonly PermissionKey[];
+    public?: boolean;
+    staffNonJson?: boolean;
+  } = {},
 ): void {
   routes.push({
     method: method.toUpperCase(),
     segments: pattern.split('/').filter(Boolean),
     handler,
     role: opts.role,
+    permission: opts.permission,
     public: opts.public,
     staffNonJson: opts.staffNonJson,
   });
@@ -71,13 +80,18 @@ function match(method: string, path: string): { def: RouteDef; params: Record<st
 }
 
 const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-const ANON: SessionUser = { id: 0, email: '', name: '', role: 'STAFF' };
+const ANON: SessionUser = { id: 0, email: '', name: '', role: 'STAFF', permissions: [] };
 
-/** STAFF: bỏ khoá giá vốn khỏi toàn bộ thân JSON (cả `error.details`); không biết cách thì từ chối. */
-async function redactResponse(res: Response, role: Role, allowNonJson: boolean): Promise<Response> {
-  if (role !== 'STAFF') return res;
+/** STAFF: bỏ khoá giá vốn khỏi toàn bộ thân JSON (cả `error.details`), trừ khi được cấp quyền `costs.view`. */
+async function redactResponse(
+  res: Response,
+  role: Role,
+  allowNonJson: boolean,
+  allowCosts = false,
+): Promise<Response> {
+  if (role !== 'STAFF' || allowCosts) return res;
   if ((res.headers.get('Content-Type') || '').includes('application/json')) {
-    const body = redact((await res.json()) as unknown, role);
+    const body = redact((await res.json()) as unknown, role, allowCosts);
     return new Response(JSON.stringify(body), { status: res.status, headers: res.headers });
   }
   if (allowNonJson || res.body === null) return res;
@@ -86,7 +100,7 @@ async function redactResponse(res: Response, role: Role, allowNonJson: boolean):
 }
 
 export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
-  let staff: { allowNonJson: boolean } | null = null;
+  let staff: { allowNonJson: boolean; allowCosts: boolean } | null = null;
   try {
     const url = new URL(req.url);
     const method = req.method.toUpperCase();
@@ -103,14 +117,20 @@ export async function handleAdmin(req: Request, env: Env, ctx: ExecutionContext)
       const session = await readSession(req, env);
       if (!session) throw new ApiError(401, 'UNAUTHENTICATED', 'Vui lòng đăng nhập.');
       user = session;
-      if (user.role === 'STAFF') staff = { allowNonJson: !!def.staffNonJson };
+      if (user.role === 'STAFF') {
+        staff = {
+          allowNonJson: !!def.staffNonJson,
+          allowCosts: hasUserPermission(user, 'costs.view'),
+        };
+      }
       if (def.role) requireRole(user, def.role);
+      if (def.permission) requirePermission(user, def.permission);
     }
     const res = await def.handler({ env, ctx, req, url, user, params });
-    return staff ? await redactResponse(res, 'STAFF', staff.allowNonJson) : res;
+    return staff ? await redactResponse(res, 'STAFF', staff.allowNonJson, staff.allowCosts) : res;
   } catch (e) {
     const res = fail(e);
-    return staff ? redactResponse(res, 'STAFF', false) : res;
+    return staff ? redactResponse(res, 'STAFF', false, staff.allowCosts) : res;
   }
 }
 
@@ -155,13 +175,16 @@ route(
     }
 
     const row = await env.DB.prepare(
-      'SELECT id, email, name, role, password_hash FROM users WHERE lower(email) = ? AND is_active = 1',
+      `SELECT u.id, u.email, u.name, u.role, p.permissions_json, u.password_hash
+       FROM users u LEFT JOIN user_permissions p ON p.user_id = u.id
+       WHERE lower(u.email) = ? AND u.is_active = 1`,
     )
       .bind(email.toLowerCase())
-      .first<SessionUser & { password_hash: string }>();
+      .first<Omit<SessionUser, 'permissions'> & { permissions_json: string | null; password_hash: string }>();
     const good = await verifyPassword(password, row ? row.password_hash : DUMMY_HASH);
 
     if (!row || !good) {
+      await auditStmt(env.DB, row?.id ?? null, 'auth.login_failed', 'user', email.toLowerCase(), { ip }).run().catch(() => {});
       throw new ApiError(401, 'INVALID_CREDENTIALS', 'Email hoặc mật khẩu không đúng.');
     }
 
@@ -170,17 +193,27 @@ route(
       env.DB.prepare("UPDATE users SET last_login_at = datetime('now') WHERE id = ?").bind(row.id),
       auditStmt(env.DB, row.id, 'login', 'user', row.id),
     ]);
+    const permissions = resolveEffectivePermissions(row.role, row.permissions_json);
     const token = await signSession(row.id, env.ADMIN_SESSION_SECRET);
-    return ok({ id: row.id, email: row.email, name: row.name, role: row.role }, 200, {
+    return ok({ id: row.id, email: row.email, name: row.name, role: row.role, permissions }, 200, {
       'Set-Cookie': sessionCookie(token),
     });
   },
   { public: true },
 );
 
-route('POST', '/auth/logout', async () => ok({}, 200, { 'Set-Cookie': clearSessionCookie() }), {
-  public: true,
-});
+route(
+  'POST',
+  '/auth/logout',
+  async ({ env, req }) => {
+    const session = await readSession(req, env).catch(() => null);
+    if (session) {
+      await auditStmt(env.DB, session.id, 'auth.logout', 'user', session.id).run().catch(() => {});
+    }
+    return ok({}, 200, { 'Set-Cookie': clearSessionCookie() });
+  },
+  { public: true },
+);
 
 route('GET', '/auth/me', async ({ user }) => ok(user));
 

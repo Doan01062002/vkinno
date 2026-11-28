@@ -6,7 +6,7 @@ import { DEFAULT_SITE_CONFIG, SITE_SETTING_KEYS, readPublicSiteConfig, siteConfi
 import { auditStmt } from './audit';
 import { route } from './router';
 
-const ADMIN = { role: 'ADMIN' as const };
+const WEBSITE = { permission: 'website' as const };
 const LEAD_TYPES = ['CONTACT', 'B2B', 'KOC'] as const;
 const LEAD_STATUSES = ['NEW', 'CONSULTING', 'QUOTED', 'WON', 'LOST'] as const;
 
@@ -87,7 +87,7 @@ route(
       endpoints: SEO_ENDPOINTS,
     });
   },
-  ADMIN,
+  WEBSITE,
 );
 
 // ---------- Khách liên hệ từ Website (leads) ----------
@@ -129,7 +129,7 @@ route(
       type_counts: Object.fromEntries((typeCounts.results as { lead_type: string; n: number }[]).map((r) => [r.lead_type, r.n])),
     });
   },
-  ADMIN,
+  WEBSITE,
 );
 
 const leadUpdateInput = z.object({
@@ -158,7 +158,7 @@ route(
     ]);
     return ok(await env.DB.prepare('SELECT * FROM leads WHERE id = ?').bind(id).first());
   },
-  ADMIN,
+  WEBSITE,
 );
 
 route(
@@ -179,10 +179,10 @@ route(
     ]);
     return ok({ id });
   },
-  ADMIN,
+  WEBSITE,
 );
 
-// ---------- Cấu hình hiển thị & vận chuyển Website ----------
+// ---------- Cấu hình hiển thị, banner & vận chuyển Website ----------
 
 route(
   'GET',
@@ -191,14 +191,14 @@ route(
     const config = await readPublicSiteConfig(env.DB);
     return ok({ config, defaults: DEFAULT_SITE_CONFIG });
   },
-  ADMIN,
+  WEBSITE,
 );
 
 route(
   'PUT',
   '/website/config',
   async ({ env, req, user }) => {
-    const cfg = await parseBody(req, siteConfigInput, 16384);
+    const cfg = await parseBody(req, siteConfigInput, 32768);
     await env.DB.batch([
       ...SITE_SETTING_KEYS.map((key) =>
         env.DB.prepare(
@@ -210,9 +210,12 @@ route(
         freeship_threshold_vnd: cfg.freeship_threshold_vnd,
         flat_shipping_fee_vnd: cfg.flat_shipping_fee_vnd,
         has_notice: Boolean(cfg.notice_banner),
+        active_slides: cfg.hero_slides.filter((s) => s.is_active).length,
+        total_slides: cfg.hero_slides.length,
+        home_sections: cfg.home_sections,
       }),
     ]);
     return ok({ config: cfg });
   },
-  ADMIN,
+  WEBSITE,
 );

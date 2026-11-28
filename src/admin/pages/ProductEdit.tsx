@@ -150,7 +150,7 @@ function ProductForm({ product }: { product?: ProductDetail }) {
   const toast = useToast();
   const qc = useQueryClient();
   const navigate = useNavigate();
-  const { isAdmin } = useMe();
+  const { can } = useMe();
   const {
     register,
     control,
@@ -194,7 +194,7 @@ function ProductForm({ product }: { product?: ProductDetail }) {
 
   const imageUrl = watch('image_url');
   const isCombo = watch('is_combo');
-  const showCost = isAdmin && product?.cost_avg_vnd !== undefined;
+  const showCost = can('costs.view') && product?.cost_avg_vnd !== undefined;
 
   return (
     <>

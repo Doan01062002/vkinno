@@ -101,7 +101,7 @@ route('POST', '/uploads/image', async ({ env, req, user }) => {
     }),
   ]);
   return ok({ key, url: `/files/${key}`, size: outBytes.byteLength, original_size: bytes.byteLength });
-});
+}, { permission: ['products.manage', 'blog', 'website'] });
 
 /** Phục vụ công khai ảnh sản phẩm; chỉ khoá `products/` (cùng bucket còn có backups/). */
 export async function serveFile(env: { FILES?: R2Bucket }, rawKey: string, method: string): Promise<Response> {

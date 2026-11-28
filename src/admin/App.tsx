@@ -5,7 +5,7 @@ import { Layout } from './components/Layout';
 import { PageHeader } from './components/PageHeader';
 import { ToastProvider } from './components/Toast';
 import { LOGIN_PATH, setUnauthorizedHandler } from './lib/api';
-import { ME_QUERY_KEY, RequireAdmin, RequireAuth } from './lib/auth';
+import { ME_QUERY_KEY, RequireAccess, RequireAuth } from './lib/auth';
 import { createQueryClient } from './lib/queries';
 import { Login } from './pages/Login';
 import { menuItem, ROUTES } from './routes';
@@ -61,13 +61,18 @@ export function App() {
               }
             >
               <Route index element={<Navigate to="/tong-quan" replace />} />
-              {ROUTES.map((r) => (
-                <Route
-                  key={r.path}
-                  path={r.path}
-                  element={menuItem(r.section)?.adminOnly ? <RequireAdmin>{r.element}</RequireAdmin> : r.element}
-                />
-              ))}
+              {ROUTES.map((r) => {
+                const m = menuItem(r.section);
+                const el =
+                  m?.adminOnly || (m?.anyOf && m.anyOf.length > 0) ? (
+                    <RequireAccess adminOnly={m?.adminOnly} anyOf={m?.anyOf}>
+                      {r.element}
+                    </RequireAccess>
+                  ) : (
+                    r.element
+                  );
+                return <Route key={r.path} path={r.path} element={el} />;
+              })}
               <Route path="*" element={<NotFound />} />
             </Route>
           </Routes>

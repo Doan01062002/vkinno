@@ -320,13 +320,13 @@ describe('Cài đặt', () => {
   });
 
   it('hạ quyền quản trị viên cuối cùng: hiện thông báo LAST_ADMIN', async () => {
-    const admin = { id: 1, email: 'a@b.c', name: 'Chủ shop', role: 'ADMIN', is_active: 1, last_login_at: null, created_at: '2026-01-01 00:00:00' };
+    const admin = { id: 2, email: 'admin2@b.c', name: 'Chủ shop', role: 'ADMIN', is_active: 1, last_login_at: null, created_at: '2026-01-01 00:00:00' };
     const calls = stubApi('ADMIN', {
       'GET /users': () => ({ items: [admin] }),
-      'PUT /users/1': () => apiError(409, 'LAST_ADMIN', 'Không thể hạ quyền hoặc khoá quản trị viên cuối cùng.'),
+      'PUT /users/2': () => apiError(409, 'LAST_ADMIN', 'Không thể hạ quyền hoặc khoá quản trị viên cuối cùng.'),
     });
     open('/cai-dat/tai-khoan');
-    fireEvent.click(await screen.findByRole('button', { name: 'Sửa a@b.c' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sửa admin2@b.c' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('Vai trò'), { target: { value: 'STAFF' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Lưu' }));

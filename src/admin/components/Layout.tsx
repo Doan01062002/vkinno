@@ -19,7 +19,7 @@ function useCrumbs(): { label: string; to?: string }[] {
 }
 
 function Sidebar({ onNavigate }: { onNavigate: () => void }) {
-  const { isAdmin } = useMe();
+  const { isAdmin, canAny } = useMe();
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-4">
@@ -32,7 +32,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
         </div>
       </div>
       <nav aria-label="Menu chính" className="flex-1 space-y-1 overflow-y-auto px-2 py-3">
-        {visibleMenu(isAdmin).map((item) => (
+        {visibleMenu(isAdmin, canAny).map((item) => (
           <NavLink
             key={item.slug}
             to={`/${item.slug}`}

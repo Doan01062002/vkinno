@@ -25,7 +25,7 @@ interface LedgerRow {
 /** Sổ kho của một sản phẩm: mọi biến động tồn, mới nhất trước. */
 export function Ledger() {
   const { sku = '' } = useParams();
-  const { isAdmin } = useMe();
+  const { can } = useMe();
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [page, setPage] = useState(1);
@@ -35,7 +35,7 @@ export function Ledger() {
   });
   const path = `/inventory/${encodeURIComponent(sku)}/ledger`;
   const query = useListQuery<LedgerRow>(path, { page, page_size: 50, from, to });
-  const showCost = isAdmin && (query.data?.items ?? []).some((r) => r.unit_cost_vnd !== undefined);
+  const showCost = can('costs.view') && (query.data?.items ?? []).some((r) => r.unit_cost_vnd !== undefined);
 
   const columns: Column<LedgerRow>[] = [
     { key: 'created_at', header: 'Thời gian', cell: (r) => formatDate(r.created_at, { time: true }) },

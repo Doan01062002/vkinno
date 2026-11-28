@@ -93,12 +93,12 @@ function AlertsPanel() {
 /** Tồn kho: thực tế, đang giữ, có thể bán; lọc sắp hết hàng; bấm dòng để xem sổ kho. */
 export function Inventory() {
   const navigate = useNavigate();
-  const { isAdmin } = useMe();
+  const { can } = useMe();
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [low, setLow] = useState(false);
   const query = useListQuery<InventoryRow>('/inventory', { q, page, page_size: 50, low: low ? 1 : undefined });
-  const showCost = isAdmin && (query.data?.items ?? []).some((r) => r.cost_avg_vnd !== undefined);
+  const showCost = can('costs.view') && (query.data?.items ?? []).some((r) => r.cost_avg_vnd !== undefined);
 
   const columns: Column<InventoryRow>[] = [
     {

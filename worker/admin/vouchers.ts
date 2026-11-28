@@ -91,7 +91,7 @@ route(
     ).all();
     return ok({ items: res.results });
   },
-  { role: 'ADMIN' },
+  { permission: 'vouchers' },
 );
 
 route(
@@ -118,7 +118,7 @@ route(
     if (!row) throw new ApiError(404, 'CAMPAIGN_NOT_FOUND', 'Không tìm thấy chiến dịch.');
     return ok(row);
   },
-  { role: 'ADMIN' },
+  { permission: 'vouchers' },
 );
 
 route(
@@ -156,7 +156,7 @@ route(
     await auditStmt(env.DB, user.id, 'voucher_campaign.create', 'voucher_campaign', id, { name: input.name }).run();
     return ok({ id }, 201);
   },
-  { role: 'ADMIN' },
+  { permission: 'vouchers' },
 );
 
 route(
@@ -196,7 +196,7 @@ route(
     ]);
     return ok({ id });
   },
-  { role: 'ADMIN' },
+  { permission: 'vouchers' },
 );
 
 route(
@@ -215,7 +215,7 @@ route(
     ]);
     return ok({ id, is_active: next });
   },
-  { role: 'ADMIN' },
+  { permission: 'vouchers' },
 );
 
 // ---------------------------------------------------------------------------
@@ -248,7 +248,7 @@ route(
       page_size: q.page_size,
     });
   },
-  { role: 'ADMIN' },
+  { permission: 'vouchers' },
 );
 
 route(
@@ -295,7 +295,7 @@ route(
 
     return ok({ generated: finalCodes.length, codes: finalCodes }, 201);
   },
-  { role: 'ADMIN' },
+  { permission: 'vouchers' },
 );
 
 route(
@@ -359,7 +359,7 @@ route(
       201,
     );
   },
-  { role: 'ADMIN' },
+  { permission: 'vouchers' },
 );
 
 route(
@@ -411,7 +411,7 @@ route(
       },
     });
   },
-  { role: 'ADMIN', staffNonJson: true },
+  { permission: 'vouchers', staffNonJson: true },
 );
 
 route(
@@ -433,5 +433,5 @@ route(
     ]);
     return ok({ id: codeId, code: row.code, status: next });
   },
-  { role: 'ADMIN' },
+  { permission: 'vouchers' },
 );

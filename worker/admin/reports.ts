@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { hasUserPermission } from '../../src/shared/permissions';
 import { ApiError, ok, parseQuery } from '../lib/http';
 import { STALE_WEB_SQL } from './orders';
 import { inventoryAlerts } from './products';
@@ -231,7 +232,7 @@ route(
     }
     return ok([...buckets.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([k, m]) => present(k, m)));
   },
-  { role: 'ADMIN' },
+  { permission: 'reports' },
 );
 
 route(
@@ -243,7 +244,7 @@ route(
     rows.sort((a, b) => b.quantity - a.quantity || b.revenue - a.revenue || a.sku.localeCompare(b.sku));
     return ok(rows.slice(0, q.limit).map((r) => ({ sku: r.sku, name: r.name, quantity: r.quantity, revenue_vnd: r.revenue })));
   },
-  { role: 'ADMIN' },
+  { permission: 'reports' },
 );
 
 route('GET', '/reports/stock-movement', async ({ env, url }) => {
@@ -291,7 +292,7 @@ route('GET', '/reports/stock-movement', async ({ env, url }) => {
       closing: r.stock_qty - r.after_to,
     })),
   );
-});
+}, { permission: ['inventory.view', 'inventory.issue', 'inventory.receipt', 'reports'] });
 
 route('GET', '/reports/dashboard', async ({ env, user }) => {
   const now = await env.DB.prepare("SELECT date('now', '+7 hours') AS today").first<{ today: string }>();
@@ -305,9 +306,8 @@ route('GET', '/reports/dashboard', async ({ env, user }) => {
   const orders_by_status: Record<string, number> = Object.fromEntries(ORDER_STATUSES.map((s) => [s, 0]));
   for (const r of statuses.results as { status: string; n: number }[]) orders_by_status[r.status] = r.n;
 
-  // STAFF không thấy doanh thu: bỏ hẳn truy vấn. ADMIN: tính cả tháng một lần, hôm nay lấy từ các dòng đó.
   let revenue: { today_revenue_vnd: number; month_revenue_vnd: number } | undefined;
-  if (user.role === 'ADMIN') {
+  if (user.role === 'ADMIN' || hasUserPermission(user, 'costs.view')) {
     const rows = await dayChannelRows(env.DB, `${today.slice(0, 7)}-01`, today);
     revenue = {
       today_revenue_vnd: rows.filter((r) => r.day === today).reduce((s, r) => s + r.revenue, 0),
@@ -323,4 +323,4 @@ route('GET', '/reports/dashboard', async ({ env, user }) => {
     sepay_unmatched: (unmatched.results[0] as { n: number }).n,
     stale_web_orders: (stale.results[0] as { n: number }).n,
   });
-});
+}, { permission: 'dashboard' });

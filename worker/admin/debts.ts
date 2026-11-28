@@ -36,7 +36,7 @@ route('GET', '/debts', async ({ env, url }) => {
     page: q.page,
     page_size: q.page_size,
   });
-});
+}, { permission: 'debts' });
 
 route('GET', '/debts/:customerId', async (c: AdminCtx) => {
   const parsed = idSchema.safeParse(c.params.customerId);
@@ -55,4 +55,4 @@ route('GET', '/debts/:customerId', async (c: AdminCtx) => {
   ]);
   if (customer.results.length === 0) throw new ApiError(404, 'NOT_FOUND', 'Không tìm thấy khách hàng.');
   return ok({ customer: customer.results[0], items: orders.results });
-});
+}, { permission: 'debts' });

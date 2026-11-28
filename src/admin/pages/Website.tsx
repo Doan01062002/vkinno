@@ -1,7 +1,25 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, ExternalLink, Globe, MailCheck, RefreshCw, RotateCcw, Trash2, XCircle } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  CheckCircle2,
+  ExternalLink,
+  Globe,
+  MailCheck,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router';
+import {
+  HERO_POSITIONS,
+  type HeroSlideConfig,
+  type HomeCategoryCard,
+  type PublicSiteConfig,
+} from '../../shared/site-config';
 import { Button, buttonClass } from '../components/Button';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DataTable, listProps, type Column } from '../components/DataTable';
@@ -12,22 +30,25 @@ import { useToast } from '../components/Toast';
 import { apiFetch, errorMessage } from '../lib/api';
 import { formatDate, formatNumber, formatVnd } from '../lib/format';
 import { useListQuery } from '../lib/queries';
+import { ImageUploader } from './products/ImageUploader';
 
-export type WebsiteTab = 'leads' | 'config' | 'pages';
+export type WebsiteTab = 'leads' | 'banners' | 'config' | 'pages';
 
 const TABS = [
   { to: '/trang-web', label: 'Khách liên hệ Web', end: true },
+  { to: '/trang-web/banner', label: 'Banner & Trang chủ', end: false },
   { to: '/trang-web/cau-hinh', label: 'Hiển thị & Vận chuyển', end: false },
   { to: '/trang-web/trang-seo', label: 'Trang & SEO', end: false },
 ];
 
 const DESCRIPTIONS: Record<WebsiteTab, string> = {
   leads: 'Theo dõi yêu cầu từ form Liên hệ, Sỉ Gara/Solar và đăng ký Bossman KOC trên website.',
+  banners: 'Thay đổi ảnh Hero Banner, nội dung giới thiệu trang chủ, thẻ danh mục và bật/tắt các khối hiển thị.',
   config: 'Chỉnh thông báo đầu trang, hotline, Zalo/Shopee/Facebook, ngưỡng Freeship & phí giao hàng.',
   pages: 'Kiểm tra danh sách các trang công khai, Sitemap, Robots.txt và API đồng bộ trước khi bàn giao.',
 };
 
-/** Mục Trang web (ADMIN): quản lý lead từ website, cấu hình hiển thị và kiểm tra trang công khai. */
+/** Mục Trang web: quản lý lead từ website, Banner trang chủ, cấu hình hiển thị và kiểm tra SEO. */
 export function Website({ tab }: { tab: WebsiteTab }) {
   return (
     <>
@@ -57,6 +78,7 @@ export function Website({ tab }: { tab: WebsiteTab }) {
         ))}
       </nav>
       {tab === 'leads' && <LeadsTab />}
+      {tab === 'banners' && <BannersTab />}
       {tab === 'config' && <ConfigTab />}
       {tab === 'pages' && <PagesSeoTab />}
     </>
@@ -409,24 +431,31 @@ function LeadsTab() {
 }
 
 // ---------------------------------------------------------------------------
-// Tab 2: Hiển thị & Vận chuyển Website
+// Shared Website Config Hook + Tab 2: Banner & Trang chủ
 // ---------------------------------------------------------------------------
 
-interface SiteConfig {
-  top_banner: string;
-  notice_banner: string;
-  hotline_primary: string;
-  hotline_secondary: string;
-  zalo_url: string;
-  facebook_url: string;
-  shopee_url: string;
-  email: string;
-  working_hours: string;
-  freeship_threshold_vnd: number;
-  flat_shipping_fee_vnd: number;
-}
+type SiteConfig = PublicSiteConfig;
 
-function ConfigTab() {
+const POSITION_LABELS: Record<string, string> = {
+  'object-[88%_50%]': 'Phải nhiều (mặc định Slide 1)',
+  'object-[83%_50%]': 'Phải vừa (mặc định Slide 2)',
+  'object-[84%_50%]': 'Phải vừa-nhẹ (mặc định Slide 3)',
+  'object-center': 'Chính giữa',
+  'object-right': 'Sát cạnh phải',
+  'object-left': 'Sát cạnh trái',
+};
+
+const SECTION_TOGGLES: { key: keyof SiteConfig['home_sections']; label: string; hint: string }[] = [
+  { key: 'show_hero_slider', label: 'Slider Banner chính đầu trang', hint: 'Băng chuyền ảnh bìa khuyến mãi & sản phẩm nổi bật' },
+  { key: 'show_intro_combo', label: 'Khối Giới thiệu H1 & Bộ 3 Toàn Gia', hint: 'Tiêu đề chính, cam kết & nút đặt nhanh Bộ 3 / Combo' },
+  { key: 'show_categories', label: 'Danh mục giải pháp chủ lực (3 thẻ)', hint: '3 thẻ hình ảnh lọc nhanh theo nhóm ứng dụng' },
+  { key: 'show_bestsellers', label: 'Sản phẩm bán chạy tại kho', hint: 'Lưới 4 sản phẩm nổi bật' },
+  { key: 'show_trust_badges', label: '4 ô Cam kết mua hàng', hint: 'Freeship, Hóa đơn VAT 8%, Đổi trả 7 ngày, Tư vấn Zalo' },
+  { key: 'show_new_arrivals', label: 'Dòng Chăm sóc kính & Ô tô', hint: 'Lưới 4 sản phẩm kính nhà & ô tô chuyên dụng' },
+  { key: 'show_blog_showcase', label: 'Cẩm nang sử dụng hóa chất', hint: 'Bài viết hướng dẫn mới nhất trên trang chủ' },
+];
+
+function useWebsiteConfigForm(successMsg: string) {
   const qc = useQueryClient();
   const toast = useToast();
   const q = useQuery({
@@ -443,10 +472,410 @@ function ConfigTab() {
     mutationFn: (body: SiteConfig) => apiFetch('/website/config', { method: 'PUT', json: body }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['/website'] });
-      toast.success('Đã lưu cấu hình hiển thị & vận chuyển Website.');
+      toast.success(successMsg);
     },
     onError: (e) => toast.error(e),
   });
+
+  return { q, form, setForm, save };
+}
+
+function BannersTab() {
+  const { q, form, setForm, save } = useWebsiteConfigForm('Đã lưu Banner & giao diện Trang chủ.');
+
+  if (q.isLoading || (!form && !q.isError)) return <p className="text-sm text-muted">Đang tải…</p>;
+  if (q.isError || !q.data || !form) {
+    return (
+      <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
+        {errorMessage(q.error)}
+      </p>
+    );
+  }
+
+  const defaults = q.data.defaults;
+  const slides = form.hero_slides;
+  const categories = form.home_categories;
+
+  const updateSlide = (index: number, patch: Partial<HeroSlideConfig>) => {
+    setForm({
+      ...form,
+      hero_slides: slides.map((s, i) => (i === index ? { ...s, ...patch } : s)),
+    });
+  };
+
+  const moveSlide = (index: number, dir: -1 | 1) => {
+    const target = index + dir;
+    if (target < 0 || target >= slides.length) return;
+    const next = [...slides];
+    [next[index], next[target]] = [next[target], next[index]];
+    setForm({ ...form, hero_slides: next });
+  };
+
+  const addSlide = () => {
+    if (slides.length >= 6) return;
+    setForm({
+      ...form,
+      hero_slides: [
+        ...slides,
+        {
+          img: '/uploads/banner-homepage-1.png',
+          alt: `Banner mới ${slides.length + 1}`,
+          eyebrow: 'VKINNO · CHÍNH HÃNG',
+          title: 'Tiêu đề banner mới',
+          sub: 'Mô tả ngắn gọn về sản phẩm hoặc ưu đãi nổi bật',
+          href: '/san-pham',
+          pos: 'object-center',
+          is_active: true,
+        },
+      ],
+    });
+  };
+
+  const removeSlide = (index: number) => {
+    if (slides.length <= 1) return;
+    setForm({ ...form, hero_slides: slides.filter((_, i) => i !== index) });
+  };
+
+  const updateCategory = (index: number, patch: Partial<HomeCategoryCard>) => {
+    setForm({
+      ...form,
+      home_categories: categories.map((c, i) => (i === index ? { ...c, ...patch } : c)),
+    });
+  };
+
+  return (
+    <form
+      className="max-w-4xl space-y-6"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate(form);
+      }}
+    >
+      {/* 1. Hero Banner Slider */}
+      <section className="space-y-4 rounded-xl border border-line bg-surface p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-semibold text-fg">Slider Banner chính đầu trang chủ</h2>
+            <p className="text-xs text-muted">
+              Nên dùng ảnh ngang tỉ lệ ~3:1 (VD: 1600×500px). Tải ảnh mới sẽ tự nén WebP lưu trên máy chủ.
+            </p>
+          </div>
+          <Button type="button" size="sm" variant="secondary" disabled={slides.length >= 6} onClick={addSlide}>
+            <Plus size={14} aria-hidden /> Thêm slide ({slides.length}/6)
+          </Button>
+        </div>
+
+        <div className="space-y-4">
+          {slides.map((s, idx) => (
+            <div key={idx} className="space-y-3 rounded-xl border border-line bg-subtle/40 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2.5">
+                <div className="flex items-center gap-3">
+                  <span className="text-sm font-semibold text-fg">Banner #{idx + 1}</span>
+                  <label className="flex cursor-pointer items-center gap-1.5 text-xs font-medium text-fg">
+                    <input
+                      type="checkbox"
+                      checked={s.is_active}
+                      onChange={(e) => updateSlide(idx, { is_active: e.target.checked })}
+                    />
+                    Hiển thị trên web
+                  </label>
+                </div>
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Đẩy Banner ${idx + 1} lên`}
+                    disabled={idx === 0}
+                    onClick={() => moveSlide(idx, -1)}
+                  >
+                    <ArrowUp size={14} aria-hidden />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Đẩy Banner ${idx + 1} xuống`}
+                    disabled={idx === slides.length - 1}
+                    onClick={() => moveSlide(idx, 1)}
+                  >
+                    <ArrowDown size={14} aria-hidden />
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Xoá Banner ${idx + 1}`}
+                    disabled={slides.length <= 1}
+                    onClick={() => removeSlide(idx)}
+                  >
+                    <Trash2 size={14} aria-hidden />
+                  </Button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
+                <div className="space-y-2">
+                  <ImageUploader value={s.img} onChange={(url) => updateSlide(idx, { img: url })} />
+                  <Field label="Đường dẫn ảnh" htmlFor={`slide-img-${idx}`} required>
+                    <input
+                      id={`slide-img-${idx}`}
+                      className={inputClass}
+                      required
+                      value={s.img}
+                      onChange={(e) => updateSlide(idx, { img: e.target.value })}
+                    />
+                  </Field>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="Nhãn nhỏ (Eyebrow)" htmlFor={`slide-eyebrow-${idx}`}>
+                    <input
+                      id={`slide-eyebrow-${idx}`}
+                      className={inputClass}
+                      maxLength={60}
+                      value={s.eyebrow}
+                      onChange={(e) => updateSlide(idx, { eyebrow: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="Căn vùng ảnh trên Mobile" htmlFor={`slide-pos-${idx}`}>
+                    <select
+                      id={`slide-pos-${idx}`}
+                      className={inputClass}
+                      value={s.pos}
+                      onChange={(e) => updateSlide(idx, { pos: e.target.value })}
+                    >
+                      {HERO_POSITIONS.map((pos) => (
+                        <option key={pos} value={pos}>
+                          {POSITION_LABELS[pos] ?? pos}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Tiêu đề banner" htmlFor={`slide-title-${idx}`} required>
+                    <input
+                      id={`slide-title-${idx}`}
+                      className={inputClass}
+                      maxLength={100}
+                      required
+                      value={s.title}
+                      onChange={(e) => updateSlide(idx, { title: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="Văn bản Alt SEO" htmlFor={`slide-alt-${idx}`} required>
+                    <input
+                      id={`slide-alt-${idx}`}
+                      className={inputClass}
+                      maxLength={180}
+                      required
+                      value={s.alt}
+                      onChange={(e) => updateSlide(idx, { alt: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="Mô tả ngắn" htmlFor={`slide-sub-${idx}`} className="sm:col-span-2">
+                    <input
+                      id={`slide-sub-${idx}`}
+                      className={inputClass}
+                      maxLength={200}
+                      value={s.sub}
+                      onChange={(e) => updateSlide(idx, { sub: e.target.value })}
+                    />
+                  </Field>
+                  <Field label="Liên kết khi bấm" htmlFor={`slide-href-${idx}`} required className="sm:col-span-2">
+                    <input
+                      id={`slide-href-${idx}`}
+                      className={inputClass}
+                      maxLength={350}
+                      required
+                      value={s.href}
+                      onChange={(e) => updateSlide(idx, { href: e.target.value })}
+                    />
+                  </Field>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 2. Khối giới thiệu H1 & CTA dưới banner */}
+      <section className="space-y-4 rounded-xl border border-line bg-surface p-5">
+        <h2 className="text-base font-semibold text-fg">Khối giới thiệu đầu trang & Kêu gọi hành động</h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Nhãn đầu khối" htmlFor="intro-badge" required className="sm:col-span-2">
+            <input
+              id="intro-badge"
+              className={inputClass}
+              maxLength={120}
+              required
+              value={form.home_hero_intro.badge}
+              onChange={(e) =>
+                setForm({ ...form, home_hero_intro: { ...form.home_hero_intro, badge: e.target.value } })
+              }
+            />
+          </Field>
+          <Field label="Tiêu đề chính H1 trên trang chủ" htmlFor="intro-headline" required className="sm:col-span-2">
+            <input
+              id="intro-headline"
+              className={inputClass}
+              maxLength={200}
+              required
+              value={form.home_hero_intro.headline}
+              onChange={(e) =>
+                setForm({ ...form, home_hero_intro: { ...form.home_hero_intro, headline: e.target.value } })
+              }
+            />
+          </Field>
+          <Field label="Đoạn mô tả dưới H1" htmlFor="intro-subtext" required className="sm:col-span-2">
+            <textarea
+              id="intro-subtext"
+              rows={2}
+              className={inputClass}
+              maxLength={320}
+              required
+              value={form.home_hero_intro.subtext}
+              onChange={(e) =>
+                setForm({ ...form, home_hero_intro: { ...form.home_hero_intro, subtext: e.target.value } })
+              }
+            />
+          </Field>
+          <Field label="Chữ liên kết ưu đãi B2B" htmlFor="intro-cta-text" required>
+            <input
+              id="intro-cta-text"
+              className={inputClass}
+              maxLength={120}
+              required
+              value={form.home_hero_intro.promo_cta_text}
+              onChange={(e) =>
+                setForm({ ...form, home_hero_intro: { ...form.home_hero_intro, promo_cta_text: e.target.value } })
+              }
+            />
+          </Field>
+          <Field label="Đường dẫn liên kết B2B" htmlFor="intro-cta-href" required>
+            <input
+              id="intro-cta-href"
+              className={inputClass}
+              maxLength={350}
+              required
+              value={form.home_hero_intro.promo_cta_href}
+              onChange={(e) =>
+                setForm({ ...form, home_hero_intro: { ...form.home_hero_intro, promo_cta_href: e.target.value } })
+              }
+            />
+          </Field>
+        </div>
+      </section>
+
+      {/* 3. 3 Thẻ Danh mục chủ lực */}
+      <section className="space-y-4 rounded-xl border border-line bg-surface p-5">
+        <h2 className="text-base font-semibold text-fg">3 thẻ Danh mục giải pháp chủ lực</h2>
+        <div className="grid gap-4 lg:grid-cols-3">
+          {categories.map((cat, idx) => (
+            <div key={idx} className="space-y-3 rounded-xl border border-line bg-subtle/40 p-3.5">
+              <p className="text-xs font-semibold text-muted uppercase">Thẻ danh mục #{idx + 1}</p>
+              <ImageUploader value={cat.img} onChange={(url) => updateCategory(idx, { img: url })} />
+              <Field label="Đường dẫn ảnh" htmlFor={`cat-img-${idx}`} required>
+                <input
+                  id={`cat-img-${idx}`}
+                  className={inputClass}
+                  required
+                  value={cat.img}
+                  onChange={(e) => updateCategory(idx, { img: e.target.value })}
+                />
+              </Field>
+              <Field label="Tên danh mục" htmlFor={`cat-title-${idx}`} required>
+                <input
+                  id={`cat-title-${idx}`}
+                  className={inputClass}
+                  maxLength={100}
+                  required
+                  value={cat.title}
+                  onChange={(e) => updateCategory(idx, { title: e.target.value })}
+                />
+              </Field>
+              <Field label="Mô tả ngắn" htmlFor={`cat-sub-${idx}`} required>
+                <input
+                  id={`cat-sub-${idx}`}
+                  className={inputClass}
+                  maxLength={160}
+                  required
+                  value={cat.subtitle}
+                  onChange={(e) => updateCategory(idx, { subtitle: e.target.value })}
+                />
+              </Field>
+              <Field label="Đường dẫn" htmlFor={`cat-href-${idx}`} required>
+                <input
+                  id={`cat-href-${idx}`}
+                  className={inputClass}
+                  maxLength={350}
+                  required
+                  value={cat.href}
+                  onChange={(e) => updateCategory(idx, { href: e.target.value })}
+                />
+              </Field>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* 4. Bật/tắt các khối hiển thị */}
+      <section className="space-y-3 rounded-xl border border-line bg-surface p-5">
+        <h2 className="text-base font-semibold text-fg">Bật / Tắt các khối hiển thị trên Trang chủ</h2>
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          {SECTION_TOGGLES.map((item) => (
+            <label
+              key={item.key}
+              className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line p-3 text-sm hover:bg-subtle/40"
+            >
+              <input
+                type="checkbox"
+                className="mt-0.5 shrink-0"
+                checked={form.home_sections[item.key]}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    home_sections: { ...form.home_sections, [item.key]: e.target.checked },
+                  })
+                }
+              />
+              <span className="min-w-0">
+                <span className="block font-medium text-fg">{item.label}</span>
+                <span className="block text-xs text-muted">{item.hint}</span>
+              </span>
+            </label>
+          ))}
+        </div>
+      </section>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" loading={save.isPending}>
+          Lưu Banner & Trang chủ
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() =>
+            setForm({
+              ...form,
+              hero_slides: defaults.hero_slides,
+              home_hero_intro: defaults.home_hero_intro,
+              home_categories: defaults.home_categories,
+              home_sections: defaults.home_sections,
+            })
+          }
+        >
+          <RotateCcw size={14} aria-hidden /> Khôi phục mặc định
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Tab 3: Hiển thị & Vận chuyển Website
+// ---------------------------------------------------------------------------
+
+function ConfigTab() {
+  const { q, form, setForm, save } = useWebsiteConfigForm('Đã lưu cấu hình hiển thị & vận chuyển Website.');
 
   if (q.isLoading || (!form && !q.isError)) return <p className="text-sm text-muted">Đang tải…</p>;
   if (q.isError || !q.data || !form) {
@@ -600,7 +1029,26 @@ function ConfigTab() {
         <Button type="submit" loading={save.isPending}>
           Lưu cấu hình Web
         </Button>
-        <Button type="button" variant="secondary" onClick={() => setForm(defaults)}>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() =>
+            setForm({
+              ...form,
+              top_banner: defaults.top_banner,
+              notice_banner: defaults.notice_banner,
+              hotline_primary: defaults.hotline_primary,
+              hotline_secondary: defaults.hotline_secondary,
+              zalo_url: defaults.zalo_url,
+              facebook_url: defaults.facebook_url,
+              shopee_url: defaults.shopee_url,
+              email: defaults.email,
+              working_hours: defaults.working_hours,
+              freeship_threshold_vnd: defaults.freeship_threshold_vnd,
+              flat_shipping_fee_vnd: defaults.flat_shipping_fee_vnd,
+            })
+          }
+        >
           <RotateCcw size={14} aria-hidden /> Khôi phục mặc định
         </Button>
       </div>

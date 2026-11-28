@@ -121,9 +121,9 @@ route('GET', '/quotes', async ({ env, url }) => {
     page: q.page,
     page_size: q.page_size,
   });
-});
+}, { permission: 'quotes' });
 
-route('GET', '/quotes/:id', async (c) => ok(await quoteDetail(c.env.DB, parseId(c))));
+route('GET', '/quotes/:id', async (c) => ok(await quoteDetail(c.env.DB, parseId(c))), { permission: 'quotes' });
 
 route('POST', '/quotes', async ({ env, req, user }) => {
   const input = await parseBody(req, quoteInput);
@@ -146,7 +146,7 @@ route('POST', '/quotes', async ({ env, req, user }) => {
       throw e;
     }
   }
-});
+}, { permission: 'quotes' });
 
 const notEditable = (status: string) =>
   new ApiError(409, 'INVALID_STATE', 'Chỉ sửa được báo giá nháp hoặc đã gửi.', { status });
@@ -174,7 +174,7 @@ route('PUT', '/quotes/:id', async (c) => {
     throw notEditable((await loadStored(env.DB, id)).status);
   }
   return ok(await quoteDetail(env.DB, id));
-});
+}, { permission: 'quotes' });
 
 const NEXT: Record<string, readonly string[]> = { DRAFT: ['SENT'], SENT: ['ACCEPTED', 'REJECTED'] };
 
@@ -205,7 +205,7 @@ route('POST', '/quotes/:id/status', async (c) => {
     throw quoteExpired();
   }
   return ok(await quoteDetail(env.DB, id));
-});
+}, { permission: 'quotes' });
 
 route('POST', '/quotes/:id/convert', async (c) => {
   const { env, ctx, user } = c;
@@ -240,4 +240,4 @@ route('POST', '/quotes/:id/convert', async (c) => {
     ctx,
   );
   return ok({ quote: await quoteDetail(env.DB, id), order }, 201);
-});
+}, { permission: 'quotes' });

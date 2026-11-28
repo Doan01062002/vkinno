@@ -279,13 +279,13 @@ route('GET', '/orders/:id/payments', async (c) => {
     c.env.DB.prepare('SELECT COUNT(*) AS n FROM payments WHERE order_id = ?').bind(id),
   ]);
   return ok({ items: items.results, total: (total.results[0] as { n: number }).n, page: q.page, page_size: q.page_size });
-});
+}, { permission: ['orders.view', 'orders.manage', 'debts'] });
 
 route('POST', '/orders/:id/payments', async (c) => {
   const id = parseParam(c, 'id', orderNotFound);
   const input = await parseBody(c.req, paymentInput);
   return ok(await addPayment(c.env, id, input, c.user.id, c.ctx), 201);
-});
+}, { permission: 'orders.manage' });
 
 route('GET', '/sepay/unmatched', async (c) => {
   const q = parseQuery(c.url, pageQuerySchema);
@@ -299,7 +299,7 @@ route('GET', '/sepay/unmatched', async (c) => {
     c.env.DB.prepare("SELECT COUNT(*) AS n FROM sepay_webhook_logs WHERE match_status = 'UNMATCHED'"),
   ]);
   return ok({ items: items.results, total: (total.results[0] as { n: number }).n, page: q.page, page_size: q.page_size });
-});
+}, { permission: ['orders.view', 'orders.manage', 'dashboard'] });
 
 const assignInput = z.object({ order_id: idSchema });
 
@@ -307,4 +307,4 @@ route('POST', '/sepay/:txId/assign', async (c) => {
   const txId = parseParam(c, 'txId', () => new ApiError(404, 'SEPAY_TX_NOT_FOUND', 'Không tìm thấy giao dịch SePay.'));
   const { order_id } = await parseBody(c.req, assignInput);
   return ok(await assignSepay(c.env, txId, order_id, c.user.id, c.ctx));
-});
+}, { permission: 'orders.manage' });

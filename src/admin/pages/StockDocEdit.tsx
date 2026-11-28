@@ -94,8 +94,8 @@ function DocEditor({ type, doc }: { type: DocType; doc?: DocDetail }) {
   const requested = useRef(new Set<string>());
   const createdId = useRef<number | null>(null);
 
-  const { isAdmin } = useMe();
-  const readOnly = (!!doc && doc.status !== 'DRAFT') || (type === 'RECEIPT' && !isAdmin);
+  const { can } = useMe();
+  const readOnly = (!!doc && doc.status !== 'DRAFT') || !can(type === 'RECEIPT' ? 'inventory.receipt' : 'inventory.issue');
   const suppliers = useQuery({
     queryKey: ['/suppliers', 'options'],
     enabled: type === 'RECEIPT' && !readOnly,
@@ -412,7 +412,7 @@ function DocEditor({ type, doc }: { type: DocType; doc?: DocDetail }) {
 export function StockDocEdit() {
   const { id } = useParams();
   const [params] = useSearchParams();
-  const { isAdmin } = useMe();
+  const { can } = useMe();
   const isNew = !id || id === 'moi';
   const query = useQuery({
     queryKey: detailKey(id ?? 'moi'),
@@ -423,10 +423,17 @@ export function StockDocEdit() {
   if (isNew) {
     const t = params.get('type');
     const type = isDocType(t) ? t : 'RECEIPT';
-    if (type === 'RECEIPT' && !isAdmin) {
+    if (type === 'RECEIPT' && !can('inventory.receipt')) {
       return (
         <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
-          Chỉ quản trị viên được tạo phiếu nhập kho.
+          Chỉ quản trị viên hoặc nhân sự được cấp quyền mới tạo được phiếu nhập kho.
+        </p>
+      );
+    }
+    if (type !== 'RECEIPT' && !can('inventory.issue')) {
+      return (
+        <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
+          Bạn chưa được cấp quyền lập phiếu kho.
         </p>
       );
     }

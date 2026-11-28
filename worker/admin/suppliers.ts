@@ -36,7 +36,7 @@ route('GET', '/suppliers', async ({ env, url }) => {
     page: q.page,
     page_size: q.page_size,
   });
-});
+}, { permission: ['suppliers', 'inventory.receipt'] });
 
 route('POST', '/suppliers', async ({ env, req, user }) => {
   const input = await parseBody(req, supplierInput);
@@ -51,9 +51,11 @@ route('POST', '/suppliers', async ({ env, req, user }) => {
     ).bind(user.id, JSON.stringify({ name: input.name })),
   ]);
   return ok(await loadSupplier(env.DB, Number(res.meta.last_row_id)), 201);
-});
+}, { permission: 'suppliers' });
 
-route('GET', '/suppliers/:id', async (c) => ok(await loadSupplier(c.env.DB, parseId(c))));
+route('GET', '/suppliers/:id', async (c) => ok(await loadSupplier(c.env.DB, parseId(c))), {
+  permission: ['suppliers', 'inventory.receipt'],
+});
 
 route('PUT', '/suppliers/:id', async (c) => {
   const { env, req, user } = c;
@@ -68,7 +70,7 @@ route('PUT', '/suppliers/:id', async (c) => {
     auditStmt(env.DB, user.id, 'supplier.update', 'supplier', id, { name: input.name }),
   ]);
   return ok(await loadSupplier(env.DB, id));
-});
+}, { permission: 'suppliers' });
 
 route('GET', '/suppliers/:id/stock-docs', async (c) => {
   const { env, url } = c;
@@ -89,4 +91,4 @@ route('GET', '/suppliers/:id/stock-docs', async (c) => {
     page: q.page,
     page_size: q.page_size,
   });
-});
+}, { permission: ['suppliers', 'inventory.receipt'] });

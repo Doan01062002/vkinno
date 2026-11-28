@@ -24,7 +24,7 @@ function strip(value: unknown): unknown {
   return value;
 }
 
-/** Bỏ đệ quy các khoá giá vốn và doanh thu dashboard (ADMIN_ONLY_KEYS) khi role là STAFF; ADMIN giữ nguyên. */
-export function redact<T>(data: T, role: Role): T {
-  return role === 'STAFF' ? (strip(data) as T) : data;
+/** Bỏ đệ quy các khoá giá vốn và doanh thu dashboard (ADMIN_ONLY_KEYS) khi role là STAFF (trừ khi được cấp costs.view). */
+export function redact<T>(data: T, role: Role, allowCosts = false): T {
+  return role === 'STAFF' && !allowCosts ? (strip(data) as T) : data;
 }

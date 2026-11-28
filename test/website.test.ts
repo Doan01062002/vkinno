@@ -226,4 +226,47 @@ describe('Quản trị Trang web & Cấu hình hiển thị công khai', () => {
     expect(ovJson.data.pages.length).toBeGreaterThanOrEqual(10);
     expect(ovJson.data.endpoints.some((e: any) => e.path === '/api/site-config')).toBe(true);
   });
+
+  it('Quản lý Banner & Khối hiển thị Trang chủ: lưu slide mới, ẩn/hiện section và chặn liên kết javascript:', async () => {
+    const badSlide = await api(
+      env,
+      '/website/config',
+      {
+        method: 'PUT',
+        body: JSON.stringify({
+          ...DEFAULT_SITE_CONFIG,
+          hero_slides: [{ ...DEFAULT_SITE_CONFIG.hero_slides[0], href: 'javascript:alert(1)' }],
+        }),
+      },
+      admin,
+    );
+    expect(badSlide.status).toBe(422);
+
+    const customSlides = [
+      ...DEFAULT_SITE_CONFIG.hero_slides,
+      {
+        img: '/files/products/banner-promo.webp',
+        alt: 'Khuyến mãi Solar Shield 5L',
+        eyebrow: 'ƯU ĐÃI MỚI',
+        title: 'Solar Shield Can 5L',
+        sub: 'Vệ sinh tấm pin mặt trời chuyên dụng',
+        href: '/san-pham',
+        pos: 'object-center',
+        is_active: true,
+      },
+    ];
+    const nextCfg = {
+      ...DEFAULT_SITE_CONFIG,
+      hero_slides: customSlides,
+      home_hero_intro: { ...DEFAULT_SITE_CONFIG.home_hero_intro, headline: 'Tiêu đề Trang Chủ Tuỳ Chỉnh' },
+      home_sections: { ...DEFAULT_SITE_CONFIG.home_sections, show_blog_showcase: false },
+    };
+    const saveRes = await api(env, '/website/config', { method: 'PUT', body: JSON.stringify(nextCfg) }, admin);
+    expect(saveRes.status).toBe(200);
+
+    const pub = (await (await callWorker(new Request('https://test.local/api/site-config'), env)).json()) as any;
+    expect(pub.config.hero_slides).toHaveLength(4);
+    expect(pub.config.home_hero_intro.headline).toBe('Tiêu đề Trang Chủ Tuỳ Chỉnh');
+    expect(pub.config.home_sections.show_blog_showcase).toBe(false);
+  });
 });

@@ -675,29 +675,31 @@ route('GET', '/orders', async ({ env, url }) => {
     page: q.page,
     page_size: q.page_size,
   });
-});
+}, { permission: ['orders.view', 'orders.manage'] });
 
-route('GET', '/orders/:id', async (c) => ok(await orderDetail(c.env.DB, parseId(c))));
+route('GET', '/orders/:id', async (c) => ok(await orderDetail(c.env.DB, parseId(c))), {
+  permission: ['orders.view', 'orders.manage'],
+});
 
 route('POST', '/orders', async ({ env, ctx, req, user }) => {
   const input = await parseBody(req, createOrderInput);
   const { id } = await createOrder(env, input, { source: 'MANUAL', userId: user.id }, ctx);
   return ok(await orderDetail(env.DB, id), 201);
-});
+}, { permission: 'orders.manage' });
 
 route('PUT', '/orders/:id', async (c) => {
   const id = parseId(c);
   const input = await parseBody(c.req, updateOrderInput);
   await updateOrder(c.env, id, input, c.user.id);
   return ok(await orderDetail(c.env.DB, id));
-});
+}, { permission: 'orders.manage' });
 
 route('POST', '/orders/:id/transition', async (c) => {
   const id = parseId(c);
   const { to, lines } = await parseBody(c.req, orderTransitionInput);
   await transitionOrder(c.env, id, to, { userId: c.user.id, returnLines: lines }, c.ctx);
   return ok(await orderDetail(c.env.DB, id));
-});
+}, { permission: 'orders.manage' });
 
 route('PUT', '/orders/:id/shipping', async (c) => {
   const { env, req, user } = c;
@@ -733,4 +735,4 @@ route('PUT', '/orders/:id/shipping', async (c) => {
     throw invalidTransition(now.order_status, 'SHIPPING_INFO');
   }
   return ok(await orderDetail(env.DB, id));
-});
+}, { permission: 'orders.manage' });

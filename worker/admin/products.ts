@@ -111,7 +111,7 @@ route('GET', '/products', async ({ env, url }) => {
     page: q.page,
     page_size: q.page_size,
   });
-});
+}, { permission: ['products.view', 'products.manage', 'orders.manage', 'quotes', 'inventory.view', 'inventory.issue', 'inventory.receipt'] });
 
 route('POST', '/products', async ({ env, req, user }) => {
   const p = await parseBody(req, productInput);
@@ -151,9 +151,11 @@ route('POST', '/products', async ({ env, req, user }) => {
     throw e;
   }
   return ok(await productDetail(env.DB, p.sku), 201);
-});
+}, { permission: 'products.manage' });
 
-route('GET', '/products/:sku', async ({ env, params }) => ok(await productDetail(env.DB, params.sku)));
+route('GET', '/products/:sku', async ({ env, params }) => ok(await productDetail(env.DB, params.sku)), {
+  permission: ['products.view', 'products.manage', 'orders.manage', 'quotes'],
+});
 
 route('PUT', '/products/:sku', async ({ env, req, user, params }) => {
   const body = await parseBody(req, productUpdateInput);
@@ -199,7 +201,7 @@ route('PUT', '/products/:sku', async ({ env, req, user, params }) => {
     throw e;
   }
   return ok(await productDetail(env.DB, current.sku));
-});
+}, { permission: 'products.manage' });
 
 route('PUT', '/products/:sku/bom', async ({ env, req, user, params }) => {
   const { items } = await parseBody(req, bomInput);
@@ -243,7 +245,7 @@ route('PUT', '/products/:sku/bom', async ({ env, req, user, params }) => {
     throw e;
   }
   return ok(await productDetail(env.DB, combo.sku));
-});
+}, { permission: 'products.manage' });
 
 // --- Tồn kho (chỉ đọc) ---------------------------------------------------------------------
 
@@ -267,7 +269,7 @@ route('GET', '/inventory', async ({ env, url }) => {
   if (q.low === '1') items = items.filter((i) => i.available < i.min_stock);
   const start = (q.page - 1) * q.page_size;
   return ok({ items: items.slice(start, start + q.page_size), total: items.length, page: q.page, page_size: q.page_size });
-});
+}, { permission: ['inventory.view', 'inventory.issue', 'inventory.receipt'] });
 
 /** Cảnh báo tồn thấp và lô sắp hết hạn (dùng cho trang tồn kho và dashboard). */
 export async function inventoryAlerts(db: D1Database) {
@@ -330,7 +332,9 @@ export async function inventoryAlerts(db: D1Database) {
   return { low_stock, expiring };
 }
 
-route('GET', '/inventory/alerts', async ({ env }) => ok(await inventoryAlerts(env.DB)));
+route('GET', '/inventory/alerts', async ({ env }) => ok(await inventoryAlerts(env.DB)), {
+  permission: ['inventory.view', 'inventory.issue', 'inventory.receipt', 'dashboard'],
+});
 
 route('GET', '/inventory/:sku/ledger', async ({ env, url, params }) => {
   if (!SKU_RE.test(params.sku)) throw notFound();
@@ -352,4 +356,4 @@ route('GET', '/inventory/:sku/ledger', async ({ env, url, params }) => {
     page: q.page,
     page_size: q.page_size,
   });
-});
+}, { permission: ['inventory.view', 'inventory.issue', 'inventory.receipt'] });

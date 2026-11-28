@@ -4,6 +4,7 @@ import {
   ClipboardList,
   FileText,
   Globe,
+  History,
   LayoutDashboard,
   Newspaper,
   Package,
@@ -16,6 +17,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import type { PermissionKey } from '../shared/permissions';
+import { AuditLogsPage } from './pages/AuditLogs';
 import { Blog } from './pages/Blog';
 import { BlogPostEdit } from './pages/BlogPostEdit';
 import { CustomerDetail } from './pages/CustomerDetail';
@@ -50,23 +53,26 @@ export interface MenuItem {
   slug: string;
   label: string;
   icon: LucideIcon;
-  /** Chỉ ADMIN thấy và vào được (STAFF mở thẳng URL thì thấy trang "Không có quyền"). */
+  /** Chỉ ADMIN thấy và vào được. */
   adminOnly?: boolean;
+  /** Danh sách quyền tương đương (ADMIN luôn qua; STAFF qua nếu có ít nhất 1 quyền). */
+  anyOf?: readonly PermissionKey[];
 }
 
 export const MENU: MenuItem[] = [
-  { slug: 'tong-quan', label: 'Tổng quan', icon: LayoutDashboard },
-  { slug: 'don-hang', label: 'Đơn hàng', icon: ShoppingCart },
-  { slug: 'bao-gia', label: 'Báo giá', icon: FileText },
-  { slug: 'khach-hang', label: 'Khách hàng', icon: Users },
-  { slug: 'cong-no', label: 'Công nợ', icon: Wallet },
-  { slug: 'san-pham', label: 'Sản phẩm', icon: Package },
-  { slug: 'kho', label: 'Kho', icon: Warehouse },
-  { slug: 'nha-cung-cap', label: 'Nhà cung cấp', icon: Building2 },
-  { slug: 'khuyen-mai', label: 'Khuyến mãi', icon: Ticket, adminOnly: true },
-  { slug: 'bai-viet', label: 'Bài viết', icon: Newspaper, adminOnly: true },
-  { slug: 'trang-web', label: 'Trang web', icon: Globe, adminOnly: true },
-  { slug: 'bao-cao', label: 'Báo cáo', icon: BarChart3, adminOnly: true },
+  { slug: 'tong-quan', label: 'Tổng quan', icon: LayoutDashboard, anyOf: ['dashboard'] },
+  { slug: 'don-hang', label: 'Đơn hàng', icon: ShoppingCart, anyOf: ['orders.view', 'orders.manage'] },
+  { slug: 'bao-gia', label: 'Báo giá', icon: FileText, anyOf: ['quotes'] },
+  { slug: 'khach-hang', label: 'Khách hàng', icon: Users, anyOf: ['customers'] },
+  { slug: 'cong-no', label: 'Công nợ', icon: Wallet, anyOf: ['debts'] },
+  { slug: 'san-pham', label: 'Sản phẩm', icon: Package, anyOf: ['products.view', 'products.manage'] },
+  { slug: 'kho', label: 'Kho', icon: Warehouse, anyOf: ['inventory.view', 'inventory.issue', 'inventory.receipt'] },
+  { slug: 'nha-cung-cap', label: 'Nhà cung cấp', icon: Building2, anyOf: ['suppliers'] },
+  { slug: 'khuyen-mai', label: 'Khuyến mãi', icon: Ticket, anyOf: ['vouchers'] },
+  { slug: 'bai-viet', label: 'Bài viết', icon: Newspaper, anyOf: ['blog'] },
+  { slug: 'trang-web', label: 'Trang web', icon: Globe, anyOf: ['website'] },
+  { slug: 'bao-cao', label: 'Báo cáo', icon: BarChart3, anyOf: ['reports'] },
+  { slug: 'nhat-ky', label: 'Nhật ký', icon: History, anyOf: ['audit'] },
   { slug: 'cai-dat', label: 'Cài đặt', icon: Settings, adminOnly: true },
 ];
 
@@ -107,6 +113,7 @@ const SCREENS: Record<string, ReactNode> = {
   'khuyen-mai': <Vouchers />,
   'bai-viet': <Blog tab="posts" />,
   'trang-web': <Website tab="leads" />,
+  'nhat-ky': <AuditLogsPage />,
 };
 
 export const ROUTES: ScreenRoute[] = [
@@ -132,6 +139,7 @@ export const ROUTES: ScreenRoute[] = [
   { path: 'cai-dat/tai-khoan', title: 'Tài khoản', section: 'cai-dat', element: <SettingsPage tab="users" /> },
   { path: 'cai-dat/nhat-ky', title: 'Nhật ký', section: 'cai-dat', element: <SettingsPage tab="audit" /> },
   { path: 'cai-dat/sao-luu', title: 'Sao lưu', section: 'cai-dat', element: <SettingsPage tab="backup" /> },
+  { path: 'trang-web/banner', title: 'Banner & Trang chủ', section: 'trang-web', element: <Website tab="banners" /> },
   { path: 'trang-web/cau-hinh', title: 'Hiển thị & Vận chuyển', section: 'trang-web', element: <Website tab="config" /> },
   { path: 'trang-web/trang-seo', title: 'Trang & SEO', section: 'trang-web', element: <Website tab="pages" /> },
   { path: 'bai-viet/chu-de', title: 'Chủ đề chờ viết', section: 'bai-viet', element: <Blog tab="topics" /> },
@@ -144,7 +152,12 @@ export function menuItem(section: string): MenuItem | undefined {
   return MENU.find((m) => m.slug === section);
 }
 
-/** Mục được hiển thị cho vai trò hiện tại. */
-export function visibleMenu(isAdmin: boolean): MenuItem[] {
-  return MENU.filter((m) => isAdmin || !m.adminOnly);
+/** Mục được hiển thị theo vai trò & danh sách quyền được cấp cho nhân viên. */
+export function visibleMenu(isAdmin: boolean, canAny?: (perms: readonly PermissionKey[]) => boolean): MenuItem[] {
+  if (isAdmin) return MENU;
+  return MENU.filter((m) => {
+    if (m.adminOnly) return false;
+    if (m.anyOf && m.anyOf.length > 0 && canAny) return canAny(m.anyOf);
+    return true;
+  });
 }

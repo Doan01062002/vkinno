@@ -85,7 +85,7 @@ route('GET', '/customers', async ({ env, url }) => {
     page: q.page,
     page_size: q.page_size,
   });
-});
+}, { permission: ['customers', 'orders.manage', 'quotes'] });
 
 route('POST', '/customers', async ({ env, req, user }) => {
   const input = normalizedInput(await parseBody(req, customerInput));
@@ -117,9 +117,11 @@ route('POST', '/customers', async ({ env, req, user }) => {
   }
   const row = await env.DB.prepare('SELECT id FROM customers WHERE phone = ?').bind(input.phone).first<{ id: number }>();
   return ok(await loadCustomer(env.DB, row!.id), 201);
-});
+}, { permission: 'customers' });
 
-route('GET', '/customers/:id', async (c) => ok(await loadCustomer(c.env.DB, parseId(c))));
+route('GET', '/customers/:id', async (c) => ok(await loadCustomer(c.env.DB, parseId(c))), {
+  permission: ['customers', 'orders.manage', 'quotes'],
+});
 
 route('PUT', '/customers/:id', async (c) => {
   const { env, req, user } = c;
@@ -155,7 +157,7 @@ route('PUT', '/customers/:id', async (c) => {
     throw e;
   }
   return ok(await loadCustomer(env.DB, id));
-});
+}, { permission: 'customers' });
 
 route('GET', '/customers/:id/orders', async (c) => {
   const { env, url } = c;
@@ -175,4 +177,4 @@ route('GET', '/customers/:id/orders', async (c) => {
     page: q.page,
     page_size: q.page_size,
   });
-});
+}, { permission: 'customers' });

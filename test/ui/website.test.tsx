@@ -203,4 +203,32 @@ describe('Trang quản trị Trang web', () => {
     const statuses = await screen.findAllByText('HTTP 200');
     expect(statuses).toHaveLength(2);
   });
+
+  it('Tab Banner & Trang chủ: thêm slide banner, sửa tiêu đề H1, bật/tắt khối trang chủ và lưu', async () => {
+    let saved = { ...DEFAULT_SITE_CONFIG };
+    const calls = stubApi('ADMIN', {
+      'GET /website/config': () => ({ config: saved, defaults: DEFAULT_SITE_CONFIG }),
+      'PUT /website/config': ({ body }) => {
+        saved = body;
+        return { config: saved };
+      },
+    });
+
+    open('/trang-web/banner');
+    expect(await screen.findByText('Slider Banner chính đầu trang chủ')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Thêm slide/ }));
+    expect(screen.getByText('Banner #4')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/Tiêu đề chính H1/), { target: { value: 'VKINNO Siêu Sạch Cho Gia Đình Việt' } });
+    fireEvent.click(screen.getByLabelText(/Cẩm nang sử dụng hóa chất/));
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu Banner & Trang chủ' }));
+
+    await waitFor(() => {
+      const put = calls.find((c) => c.method === 'PUT' && c.path === '/website/config');
+      expect(put?.body.hero_slides).toHaveLength(4);
+      expect(put?.body.home_hero_intro.headline).toBe('VKINNO Siêu Sạch Cho Gia Đình Việt');
+      expect(put?.body.home_sections.show_blog_showcase).toBe(false);
+    });
+  });
 });

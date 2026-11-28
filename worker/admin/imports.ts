@@ -81,7 +81,7 @@ const unmappedOf = (o: ImportOrder, resolved: Map<string, string>) => [
 route('GET', '/orders/import/columns', async ({ env, url }) => {
   const { channel } = parseQuery(url, z.object({ channel: channelSchema }));
   return ok(await effectiveColumns(env.DB, channel));
-});
+}, { permission: 'orders.manage' });
 
 route('POST', '/orders/import/preview', async ({ env, req }) => {
   const { channel, orders } = await parseBody(req, previewInput, MAX_BODY);
@@ -95,7 +95,7 @@ route('POST', '/orders/import/preview', async ({ env, req }) => {
     skipped_status: orders.length - real.length,
     unmapped_skus: [...new Set(fresh.flatMap((o) => unmappedOf(o, resolved)))],
   });
-});
+}, { permission: 'orders.manage' });
 
 function toCreateInput(channel: Channel, o: ImportOrder, resolved: Map<string, string>) {
   return {
@@ -240,7 +240,7 @@ async function saveBatch(
 route('POST', '/orders/import', async ({ env, ctx, req, user }) => {
   const input = await parseBody(req, importInput, MAX_BODY);
   return ok(await runImport(env, ctx, user.id, input));
-});
+}, { permission: 'orders.manage' });
 
 // ---------------------------------------------------------------------------
 // Ánh xạ SKU sàn → SKU nội bộ
@@ -269,7 +269,7 @@ route('GET', '/channel-sku-map', async ({ env, url }) => {
     env.DB.prepare(`SELECT COUNT(*) AS n FROM channel_sku_map ${w}`).bind(...binds),
   ]);
   return ok({ items: items.results, total: (total.results[0] as { n: number }).n, page: q.page, page_size: q.page_size });
-});
+}, { permission: ['orders.manage', 'orders.view'] });
 
 const skuMapInput = z.object({
   channel: mapChannelSchema,
@@ -308,4 +308,4 @@ route('PUT', '/channel-sku-map', async ({ env, req, user }) => {
     auditStmt(env.DB, user.id, 'channel_sku_map.update', 'channel_sku_map', channel, { count: mappings.length }),
   ]);
   return ok({ updated: mappings.length });
-});
+}, { permission: 'orders.manage' });

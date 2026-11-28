@@ -10,6 +10,7 @@ import { FormDialog } from '../components/FormDialog';
 import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toast';
 import { apiFetch, errorMessage } from '../lib/api';
+import { useMe } from '../lib/auth';
 import { formatDate, formatNumber } from '../lib/format';
 import { useListQuery } from '../lib/queries';
 import {
@@ -642,12 +643,18 @@ interface KeyStatus {
 const KEY_STATUS = ['/blog/gemini-key'];
 
 function GeminiKeyCard() {
+  const { isAdmin } = useMe();
   const qc = useQueryClient();
   const toast = useToast();
   const [value, setValue] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [test, setTest] = useState<{ ok: boolean; message: string } | null>(null);
-  const status = useQuery({ queryKey: KEY_STATUS, queryFn: () => apiFetch<KeyStatus>('/blog/gemini-key') });
+  const status = useQuery({
+    queryKey: KEY_STATUS,
+    queryFn: () => apiFetch<KeyStatus>('/blog/gemini-key'),
+    enabled: isAdmin,
+  });
+  if (!isAdmin) return null;
   const refresh = () => {
     void qc.invalidateQueries({ queryKey: KEY_STATUS });
     void qc.invalidateQueries({ queryKey: STATUS_KEY });

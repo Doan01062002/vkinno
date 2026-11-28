@@ -26,13 +26,13 @@ export interface ProductRow {
 /** Danh sách sản phẩm: tìm theo tên/SKU, lọc đang bán/ngừng bán; bấm dòng để sửa. */
 export function Products() {
   const navigate = useNavigate();
-  const { isAdmin } = useMe();
+  const { can } = useMe();
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [active, setActive] = useState('');
   const query = useListQuery<ProductRow>('/products', { q, page, page_size: 50, is_active: active });
 
-  const showCost = isAdmin && (query.data?.items ?? []).some((p) => p.cost_avg_vnd !== undefined);
+  const showCost = can('costs.view') && (query.data?.items ?? []).some((p) => p.cost_avg_vnd !== undefined);
   const columns: Column<ProductRow>[] = [
     {
       key: 'name',

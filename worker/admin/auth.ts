@@ -1,6 +1,11 @@
 import type { Env } from '../lib/env';
 import { hmacSign, timingSafeCompare } from '../lib/crypto';
 import { ApiError } from '../lib/http';
+import {
+  hasAnyUserPermission,
+  resolveEffectivePermissions,
+  type PermissionKey,
+} from '../../src/shared/permissions';
 
 export type Role = 'ADMIN' | 'STAFF';
 
@@ -9,6 +14,7 @@ export interface SessionUser {
   email: string;
   name: string;
   role: Role;
+  permissions: PermissionKey[];
 }
 
 export interface AdminCtx {
@@ -111,16 +117,32 @@ export async function readSession(req: Request, env: Env): Promise<SessionUser |
   const expected = await hmacSign(`${idStr}.${expStr}`, secret);
   if (!(await timingSafeCompare(sig, expected))) return null;
   const row = await env.DB.prepare(
-    'SELECT id, email, name, role FROM users WHERE id = ? AND is_active = 1',
+    `SELECT u.id, u.email, u.name, u.role, p.permissions_json
+     FROM users u LEFT JOIN user_permissions p ON p.user_id = u.id
+     WHERE u.id = ? AND u.is_active = 1`,
   )
     .bind(id)
-    .first<SessionUser>();
-  return row ?? null;
+    .first<{ id: number; email: string; name: string; role: Role; permissions_json: string | null }>();
+  if (!row) return null;
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    role: row.role,
+    permissions: resolveEffectivePermissions(row.role, row.permissions_json),
+  };
 }
 
 export function requireRole(user: SessionUser, role: Role): void {
   if (role === 'ADMIN' && user.role !== 'ADMIN') {
     throw new ApiError(403, 'FORBIDDEN', 'Bạn không đủ quyền thực hiện thao tác này.');
+  }
+}
+
+export function requirePermission(user: SessionUser, perm: PermissionKey | readonly PermissionKey[]): void {
+  const list = Array.isArray(perm) ? perm : [perm];
+  if (!hasAnyUserPermission(user, list)) {
+    throw new ApiError(403, 'FORBIDDEN', 'Bạn chưa được cấp quyền cho chức năng này.');
   }
 }
 

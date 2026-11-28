@@ -26,7 +26,7 @@ interface DocRow {
 /** Danh sách phiếu kho (nhập, xuất khác, điều chỉnh, kiểm kê). */
 export function StockDocs() {
   const navigate = useNavigate();
-  const { isAdmin } = useMe();
+  const { can } = useMe();
   const [q, setQ] = useState('');
   const [type, setType] = useState('');
   const [status, setStatus] = useState('');
@@ -89,7 +89,7 @@ export function StockDocs() {
         }
         actions={
           <>
-            {DOC_TYPES.filter((t) => isAdmin || t !== 'RECEIPT').map((t) => (
+            {DOC_TYPES.filter((t) => (t === 'RECEIPT' ? can('inventory.receipt') : can('inventory.issue'))).map((t) => (
               <Link
                 key={t}
                 to={`/kho/phieu/moi?type=${t}`}

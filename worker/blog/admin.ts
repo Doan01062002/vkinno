@@ -12,6 +12,7 @@ import { checkQuality } from './quality';
 import { DEFAULT_IMAGE_MODEL, DEFAULT_IMAGE_STYLE, DEFAULT_SEO_GUIDELINES, parseJsonArray, readBlogSettings, type BlogPostRow, type FaqItem } from './store';
 
 const ADMIN = { role: 'ADMIN' as const };
+const BLOG = { permission: 'blog' as const };
 const STATUSES = ['draft', 'review', 'published', 'archived'] as const;
 const VALID_SKUS = new Set(products.map((p) => p.sku));
 const LIST_COLS =
@@ -67,7 +68,7 @@ route(
       counts: Object.fromEntries((counts.results as { status: string; n: number }[]).map((r) => [r.status, r.n])),
     });
   },
-  ADMIN,
+  BLOG,
 );
 
 route(
@@ -77,7 +78,7 @@ route(
     const row = await loadPost(env.DB, postId(params));
     return ok({ ...row, quality: qualityOf(row) });
   },
-  ADMIN,
+  BLOG,
 );
 
 const faqInput = z.array(z.object({ q: z.string().trim().min(1).max(300), a: z.string().trim().min(1).max(1500) })).max(10);
@@ -146,7 +147,7 @@ route(
     await auditStmt(env.DB, user.id, 'blog.create', 'blog_posts', id, { slug: v.slug }).run();
     return ok({ id }, 201);
   },
-  ADMIN,
+  BLOG,
 );
 
 route(
@@ -170,7 +171,7 @@ route(
     const row = await loadPost(env.DB, id);
     return ok({ ...row, quality: qualityOf(row) });
   },
-  ADMIN,
+  BLOG,
 );
 
 const statusInput = z.object({ status: z.enum(STATUSES), force: z.boolean().default(false) });
@@ -197,7 +198,7 @@ route(
     ]);
     return ok(await loadPost(env.DB, id));
   },
-  ADMIN,
+  BLOG,
 );
 
 route(
@@ -214,7 +215,7 @@ route(
     ]);
     return ok({ id });
   },
-  ADMIN,
+  BLOG,
 );
 
 // ---------- Chủ đề ----------
@@ -236,7 +237,7 @@ route(
     ]);
     return ok({ items: items.results, total: (total.results[0] as { n: number }).n, page: q.page, page_size: q.page_size });
   },
-  ADMIN,
+  BLOG,
 );
 
 const topicInput = z.object({
@@ -263,7 +264,7 @@ route(
     await auditStmt(env.DB, user.id, 'blog.topic.create', 'blog_topics', id, { keyword: t.primary_keyword }).run();
     return ok({ id }, 201);
   },
-  ADMIN,
+  BLOG,
 );
 
 const topicPatch = z.object({
@@ -289,7 +290,7 @@ route(
     ]);
     return ok({ id });
   },
-  ADMIN,
+  BLOG,
 );
 
 route(
@@ -306,7 +307,7 @@ route(
     ]);
     return ok({ id });
   },
-  ADMIN,
+  BLOG,
 );
 
 // ---------- Cài đặt & chạy ----------
@@ -342,7 +343,7 @@ route(
       runs: runs.results,
     });
   },
-  ADMIN,
+  BLOG,
 );
 
 const MODEL_RE = /^[a-z0-9][a-z0-9.\-]{1,63}$/;
@@ -383,7 +384,7 @@ route(
     ]);
     return ok(s);
   },
-  ADMIN,
+  BLOG,
 );
 
 route(
@@ -419,7 +420,7 @@ route(
     ]);
     return ok({ image_url: saved.url, size: saved.size, original_size: saved.originalSize });
   },
-  ADMIN,
+  BLOG,
 );
 
 route(
@@ -429,7 +430,7 @@ route(
     const r = await runBlogGeneration(env, 'manual');
     return ok(r);
   },
-  ADMIN,
+  BLOG,
 );
 
 // ---------- Khoá Gemini nhập trong admin (mã hoá AES-GCM; không bao giờ trả khoá đầy đủ) ----------
