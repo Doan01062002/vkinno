@@ -629,4 +629,22 @@ describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
     expect(data.data.image_url).toMatch(/^\/files\/products\/blog-[0-9a-f-]{36}\.webp$/);
     expect(cfCalls).toBe(1);
   });
+
+  it('tự động chuyển sang gemini-3.5-flash-lite khi model chính trả 503 high demand', async () => {
+    const env = await blogEnv({ GEMINI_API_KEY: 'AIzaFallbackTestKey1234567890' });
+    const calledModels: string[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const u = String(input);
+      const m = u.match(/\/models\/([^:]+):generateContent/)?.[1] ?? '';
+      calledModels.push(m);
+      if (m === 'gemini-3.8-flash') {
+        return new Response(JSON.stringify({ error: { message: 'This model is currently experiencing high demand.' } }), { status: 503 });
+      }
+      return geminiOk(article());
+    });
+
+    const r = await runBlogDaily(env);
+    expect(r.status).toBe('ok');
+    expect(calledModels.slice(0, 2)).toEqual(['gemini-3.8-flash', 'gemini-3.5-flash-lite']);
+  });
 });

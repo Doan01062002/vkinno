@@ -5,7 +5,7 @@ import { products } from '../../src/data/products';
 import type { Env } from '../lib/env';
 import { ApiError } from '../lib/http';
 import { sendTelegramAlert } from '../lib/notify';
-import { extractJson, generateCloudflareImage, generateImage, generateJson } from './gemini';
+import { extractJson, GeminiError, generateCloudflareImage, generateImage, generateJson } from './gemini';
 import { getGeminiKey } from './gemini-key';
 import { sanitizeArticleHtml, slugify } from './html';
 import { checkQuality, stripInvisibleChars, unwrapExternalLinks } from './quality';
@@ -268,14 +268,30 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
   let article: Article;
   let modelUsed = model;
   try {
-    const res = await generateJson({
-      apiKey: gemini.key,
-      model,
-      system: systemPrompt,
-      prompt: buildPrompt(topic, existing),
-    });
+    const candidates = [...new Set([model, 'gemini-3.5-flash-lite', 'gemini-3.8-flash'])];
+    let res: Awaited<ReturnType<typeof generateJson>> | undefined;
+    let lastErr: unknown;
+    for (const candidate of candidates) {
+      try {
+        modelUsed = candidate;
+        res = await generateJson({
+          apiKey: gemini.key,
+          model: candidate,
+          system: systemPrompt,
+          prompt: buildPrompt(topic, existing),
+          timeoutMs: 60_000,
+        });
+        break;
+      } catch (err) {
+        lastErr = err;
+        const retryable = err instanceof GeminiError && [404, 429, 502, 503, 504].includes(err.status);
+        if (!retryable) throw err;
+        console.warn(`[blog] Model ${candidate} lỗi tạm thời (${err.status}), thử model dự phòng...`);
+      }
+    }
+    if (!res) throw lastErr instanceof Error ? lastErr : new Error('Không gọi được Gemini');
     usage = res.usage;
-    modelUsed = res.modelVersion || model;
+    modelUsed = res.modelVersion || modelUsed;
     const parsed = articleSchema.safeParse(extractJson(res.text));
     if (!parsed.success) throw new Error(`JSON sai cấu trúc: ${parsed.error.issues.slice(0, 3).map((i) => i.path.join('.')).join(', ')}`);
     article = parsed.data;
