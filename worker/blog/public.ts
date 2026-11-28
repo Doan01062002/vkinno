@@ -18,6 +18,10 @@ import {
 import { getPostBySlug, listPublished, listPublishedForSitemap, readBlogSettings, type BlogPostRow } from './store';
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const SLUG_REDIRECTS: Record<string, string> = {
+  'cach-tay-can-canxi-v-i-sen-dung-chuan-khong-lam-hong-lop-ma':
+    'cach-tay-can-canxi-voi-sen-dung-chuan-khong-lam-hong-lop-ma',
+};
 
 const HTML_HEADERS = {
   'Content-Type': 'text/html; charset=utf-8',
@@ -71,7 +75,16 @@ async function related(db: D1Database, post: BlogPostRow): Promise<BlogPostRow[]
 async function servePost(request: Request, env: Env, url: URL, slug: string): Promise<Response> {
   if (!SLUG_RE.test(slug)) return notFound(env, url);
   const post = await getPostBySlug(env.DB, slug);
-  if (!post) return notFound(env, url);
+  if (!post) {
+    const target = SLUG_REDIRECTS[slug];
+    if (target) {
+      const targetPost = await getPostBySlug(env.DB, target);
+      if (targetPost && targetPost.status === 'published') {
+        return Response.redirect(new URL(`${BLOG_PATH}/${target}`, url).toString(), 301);
+      }
+    }
+    return notFound(env, url);
+  }
   let preview = false;
   if (post.status !== 'published') {
     // Bài chưa đăng: chỉ người đăng nhập quản trị xem được, kèm noindex.

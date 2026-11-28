@@ -166,7 +166,7 @@ export function countWords(html: string): number {
   return t ? t.split(' ').length : 0;
 }
 
-/** Slug tiếng Việt không dấu: "Tẩy cặn canxi" → "tay-can-canxi". */
+/** Slug tiếng Việt không dấu: "Tẩy cặn canxi" → "tay-can-canxi", cắt theo ranh giới từ. */
 export function slugify(s: string, max = 90): string {
   const out = String(s ?? '')
     .normalize('NFD')
@@ -176,7 +176,10 @@ export function slugify(s: string, max = 90): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
-  return out.slice(0, max).replace(/-+$/g, '');
+  if (out.length <= max) return out;
+  const sliced = out.slice(0, max);
+  const cut = sliced.lastIndexOf('-');
+  return (cut >= Math.floor(max * 0.5) ? sliced.slice(0, cut) : sliced).replace(/-+$/g, '');
 }
 
 /** Gắn `id` cho mỗi `<h2>` (để làm mục lục) và trả danh sách mục. */

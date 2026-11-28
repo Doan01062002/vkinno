@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { products } from '../src/data/products';
-import { cleanScenePrompt, runBlogDaily, runBlogGeneration } from '../worker/blog/generate';
+import { cleanScenePrompt, pickSafeSlug, runBlogDaily, runBlogGeneration } from '../worker/blog/generate';
 import { addHeadingIds, countWords, labelTableCells, sanitizeArticleHtml, slugify } from '../worker/blog/html';
 import { checkQuality } from '../worker/blog/quality';
 import { fillShell, postSchema, renderRobots } from '../worker/blog/render';
@@ -725,5 +725,41 @@ describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
     expect(pass).toBe(2);
     expect(res.status).toBe('ok');
     expect(res.post_status).toBe('review');
+  });
+
+  it('pickSafeSlug & slugify sửa lỗi AI tách từ "v-i-sen", không cắt nửa từ và redirect 301 URL cũ', async () => {
+    expect(slugify('Cách tẩy cặn canxi vòi sen đúng chuẩn', 30)).toBe('cach-tay-can-canxi-voi-sen');
+    expect(
+      pickSafeSlug(
+        'cach-tay-can-canxi-v-i-sen-dung-chuan-khong-lam-hong-lop-ma',
+        'Cách tẩy cặn canxi vòi sen đúng chuẩn, không làm hỏng lớp mạ',
+        'tẩy cặn canxi vòi sen',
+      ),
+    ).toBe('cach-tay-can-canxi-voi-sen-dung-chuan-khong-lam-hong-lop-ma');
+    expect(pickSafeSlug('tay-mang-dau-kinh-lai-o-to', 'Tẩy màng dầu kính lái ô tô tại nhà an toàn', 'tẩy màng dầu kính lái ô tô')).toBe(
+      'tay-mang-dau-kinh-lai-o-to',
+    );
+
+    const env = await blogEnv({ GEMINI_API_KEY: 'AIzaSlugFixKey1234567890' });
+    await env.DB.prepare("INSERT INTO app_settings (key, value) VALUES ('blog.image_enabled', '0')").run();
+    stubFetch(() =>
+      geminiOk(
+        article({
+          title: 'Cách tẩy cặn canxi vòi sen đúng chuẩn, không làm hỏng lớp mạ',
+          slug: 'cach-tay-can-canxi-v-i-sen-dung-chuan-khong-lam-hong-lop-ma',
+          primary_keyword: 'tẩy cặn canxi vòi sen',
+        }),
+      ),
+    );
+    const r = await runBlogDaily(env);
+    expect(r.status).toBe('ok');
+    const row = await env.DB.prepare('SELECT slug FROM blog_posts WHERE id = ?').bind(r.post_id).first<{ slug: string }>();
+    expect(row!.slug).toBe('cach-tay-can-canxi-voi-sen-dung-chuan-khong-lam-hong-lop-ma');
+
+    // Khi bài sạch đã đăng, URL lỗi cũ tự động redirect 301 vĩnh viễn
+    await env.DB.prepare("UPDATE blog_posts SET status = 'published' WHERE id = ?").bind(r.post_id).run();
+    const redir = await get(env, '/cam-nang/cach-tay-can-canxi-v-i-sen-dung-chuan-khong-lam-hong-lop-ma');
+    expect(redir.status).toBe(301);
+    expect(redir.headers.get('Location')).toBe('https://vkinno.vn/cam-nang/cach-tay-can-canxi-voi-sen-dung-chuan-khong-lam-hong-lop-ma');
   });
 });

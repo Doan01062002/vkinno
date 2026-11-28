@@ -103,7 +103,7 @@ Quy tắc bắt buộc (chuẩn SEO & GEO):
 Trả về DUY NHẤT một đối tượng JSON với các khoá:
 {"title": "tiêu đề H1 ≤ 70 ký tự, chứa từ khoá chính",
  "seo_title": "thẻ title ≤ 60 ký tự, không chứa chữ VKINNO",
- "slug": "duong-dan-khong-dau-ngan-gon-chua-tu-khoa",
+ "slug": "duong-dan-ascii-5-9-tu-chua-tu-khoa-dung-chinh-ta",
  "meta_description": "140–160 ký tự: khác SEO Title, có lợi ích + lời mời đọc",
  "summary": "sapo 1–2 câu ≤ 220 ký tự",
  "primary_keyword": "...", "secondary_keywords": ["3–6 từ khoá phụ"],
@@ -134,8 +134,26 @@ export function buildPrompt(topic: TopicRow, existing: { title: string; slug: st
     .join('\n');
 }
 
+/**
+ * Chọn đường dẫn SEO sạch và đúng chính tả: ưu tiên slug gọn do AI gợi ý nếu thuần ASCII hợp lệ,
+ * nhưng tự rơi về `slugify(title)` nếu AI đánh rơi chữ cái hoặc tạo token lỗi như `v-i-sen`.
+ */
+export function pickSafeSlug(aiSlug: string, title: string, primaryKw = ''): string {
+  const titleSlug = slugify(title, 75) || slugify(primaryKw, 75);
+  const raw = String(aiSlug ?? '').trim().toLowerCase();
+  const candidate = slugify(raw, 75);
+  if (candidate.length < 8 || !/^[a-z0-9-]+$/.test(raw)) return titleSlug;
+  const refTokens = new Set([...slugify(title, 200).split('-'), ...slugify(primaryKw, 200).split('-')].filter(Boolean));
+  const hasCorruptToken = candidate.split('-').some((tok) => {
+    if (tok.length !== 1) return false;
+    if (/^[bcdfghjklmnpqrstvwxz]$/.test(tok)) return true;
+    return !refTokens.has(tok);
+  });
+  return hasCorruptToken ? titleSlug : candidate;
+}
+
 async function uniqueSlug(db: D1Database, wanted: string): Promise<string> {
-  const base = slugify(wanted, 80) || `bai-viet-${Date.now()}`;
+  const base = slugify(wanted, 75) || `bai-viet-${Date.now()}`;
   for (let i = 1; i < 50; i++) {
     const slug = i === 1 ? base : `${base}-${i}`;
     const hit = await db.prepare('SELECT 1 FROM blog_posts WHERE slug = ?').bind(slug).first();
@@ -579,7 +597,7 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
   const finalWordCount = countWords(finalContent);
   const passed = report.blocking.length === 0;
   const status = !passed ? 'draft' : settings.autoPublish ? 'published' : 'review';
-  const slug = await uniqueSlug(db, article.slug || title);
+  const slug = await uniqueSlug(db, pickSafeSlug(article.slug, title, primaryKw));
   const notes = [...report.blocking.map((b) => `CHẶN: ${b}`), ...report.warnings.map((w) => `Lưu ý: ${w}`)].join('\n');
 
   const ins = await db

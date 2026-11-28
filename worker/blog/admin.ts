@@ -29,8 +29,9 @@ async function loadPost(db: D1Database, id: number): Promise<BlogPostRow> {
   return row;
 }
 
-function qualityOf(row: Pick<BlogPostRow, 'title' | 'seo_title' | 'meta_description' | 'summary' | 'content_html' | 'primary_keyword' | 'faq_json'>) {
+function qualityOf(row: Pick<BlogPostRow, 'slug' | 'title' | 'seo_title' | 'meta_description' | 'summary' | 'content_html' | 'primary_keyword' | 'faq_json'>) {
   return checkQuality({
+    slug: row.slug,
     title: row.title,
     seo_title: row.seo_title,
     meta_description: row.meta_description,

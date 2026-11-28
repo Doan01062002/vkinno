@@ -32,6 +32,7 @@ export const CLICHES = [
 ];
 
 export interface QualityInput {
+  slug?: string;
   title: string;
   seo_title: string;
   meta_description: string;
@@ -102,6 +103,12 @@ export function checkQuality(p: QualityInput, existingTitles: string[] = []): Qu
       .join(' ');
     if (!h2Text.includes(kw)) {
       warnings.push(`Nên đưa từ khoá chính "${p.primary_keyword}" vào ít nhất 1 thẻ H2.`);
+    }
+  }
+  if (p.slug) {
+    if (p.slug.length > 80) warnings.push(`Đường dẫn (slug) dài ${p.slug.length} ký tự (nên ≤ 75 ký tự).`);
+    if (/(?:^|-)[bcdfghjklmnpqrstvwxz](?:-|$)/.test(p.slug)) {
+      warnings.push(`Đường dẫn "${p.slug}" có ký tự rời nghi lỗi đánh máy — hãy kiểm tra lại chính tả.`);
     }
   }
   const normSeo = norm(p.seo_title);
