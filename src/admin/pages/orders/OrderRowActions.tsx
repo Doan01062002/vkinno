@@ -38,8 +38,8 @@ interface Props {
  * Cột thao tác gọn trên bảng Đơn hàng (Phương án 1):
  * - 1 nút bước kế tiếp rõ ràng (Đóng gói / Giao hàng / Hoàn tất),
  * - nút Thu tiền nhanh khi đơn chưa đóng và còn công nợ,
- * - nút Xem chi tiết,
- * - menu `⋮` (render qua portal để không bị tràn cắt trong DataTable) cho In phiếu, Huỷ đơn, Trả hàng.
+ * - menu `⋮` (render qua portal để không bị tràn cắt trong DataTable) cho Xem chi tiết, In phiếu, Huỷ đơn, Trả hàng;
+ * - với đơn đã đóng hoặc tài khoản chỉ xem (`orders.view`), hiện trực tiếp Xem chi tiết + In phiếu.
  */
 export function OrderRowActions({
   order,
@@ -143,24 +143,25 @@ export function OrderRowActions({
         </Button>
       )}
 
-      <Link
-        to={`/don-hang/${order.id}`}
-        aria-label={`Xem chi tiết ${order.order_code}`}
-        title="Xem chi tiết"
-        className={`${buttonClass('ghost', 'sm')} px-2`}
-      >
-        <Eye size={15} aria-hidden />
-      </Link>
-
       {!hasMoreMenu ? (
-        <Link
-          to={`/don-hang/${order.id}?print=1`}
-          aria-label={`In phiếu ${order.order_code}`}
-          title="In phiếu (A5/A4)"
-          className={`${buttonClass('ghost', 'sm')} px-2`}
-        >
-          <Printer size={15} aria-hidden />
-        </Link>
+        <>
+          <Link
+            to={`/don-hang/${order.id}`}
+            aria-label={`Xem chi tiết ${order.order_code}`}
+            title="Xem chi tiết"
+            className={`${buttonClass('ghost', 'sm')} px-2`}
+          >
+            <Eye size={15} aria-hidden />
+          </Link>
+          <Link
+            to={`/don-hang/${order.id}?print=1`}
+            aria-label={`In phiếu ${order.order_code}`}
+            title="In phiếu (A5/A4)"
+            className={`${buttonClass('ghost', 'sm')} px-2`}
+          >
+            <Printer size={15} aria-hidden />
+          </Link>
+        </>
       ) : (
         <button
           ref={triggerRef}

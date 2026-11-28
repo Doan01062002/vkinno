@@ -23,6 +23,7 @@ const BASE_COLUMNS: Column<OrderRow>[] = [
   {
     key: 'order_code',
     header: 'Mã đơn',
+    className: '!pl-4 !pr-2.5 2xl:!pr-4 whitespace-nowrap',
     cell: (o) => (
       <div>
         <p className="font-medium text-fg">{o.order_code}</p>
@@ -30,22 +31,55 @@ const BASE_COLUMNS: Column<OrderRow>[] = [
       </div>
     ),
   },
-  { key: 'created_at', header: 'Ngày tạo', cell: (o) => formatDate(o.created_at, { time: true }) },
+  {
+    key: 'created_at',
+    header: 'Ngày tạo',
+    className: '!px-2.5 2xl:!px-4 whitespace-nowrap',
+    cell: (o) => formatDate(o.created_at, { time: true }),
+  },
   {
     key: 'customer',
     header: 'Khách hàng',
+    className: '!px-2.5 2xl:!px-4',
     cell: (o) => (
-      <div>
-        <p className="text-fg">{o.customer_name}</p>
+      <div className="min-w-[115px] max-w-[165px]">
+        <p className="truncate text-fg">{o.customer_name}</p>
         <p className="text-xs text-muted">{o.customer_phone}</p>
       </div>
     ),
   },
-  { key: 'channel', header: 'Kênh', cell: (o) => CHANNEL_LABELS[o.channel] ?? o.channel },
-  { key: 'item_count', header: 'Số dòng', align: 'right', cell: (o) => o.item_count },
-  { key: 'total_amount', header: 'Tổng tiền', align: 'right', cell: (o) => formatVnd(o.total_amount) },
-  { key: 'payment_status', header: 'Thanh toán', cell: (o) => <StatusBadge kind="payment" value={o.payment_status} /> },
-  { key: 'order_status', header: 'Trạng thái', cell: (o) => <StatusBadge kind="order" value={o.order_status} /> },
+  {
+    key: 'channel',
+    header: 'Kênh',
+    className: '!px-2.5 2xl:!px-4 whitespace-nowrap',
+    cell: (o) => CHANNEL_LABELS[o.channel] ?? o.channel,
+  },
+  {
+    key: 'item_count',
+    header: 'Số dòng',
+    align: 'right',
+    className: '!px-2.5 2xl:!px-4 whitespace-nowrap',
+    cell: (o) => o.item_count,
+  },
+  {
+    key: 'total_amount',
+    header: 'Tổng tiền',
+    align: 'right',
+    className: '!px-2.5 2xl:!px-4 whitespace-nowrap',
+    cell: (o) => formatVnd(o.total_amount),
+  },
+  {
+    key: 'payment_status',
+    header: 'Thanh toán',
+    className: '!px-2.5 2xl:!px-4 whitespace-nowrap',
+    cell: (o) => <StatusBadge kind="payment" value={o.payment_status} />,
+  },
+  {
+    key: 'order_status',
+    header: 'Trạng thái',
+    className: '!px-2.5 2xl:!px-4 whitespace-nowrap',
+    cell: (o) => <StatusBadge kind="order" value={o.order_status} />,
+  },
 ];
 
 /** Danh sách đơn mọi kênh: lọc kênh, trạng thái, thanh toán, khoảng ngày; tìm theo mã, tên, SĐT. */
@@ -129,7 +163,7 @@ export function Orders() {
       key: 'actions',
       header: 'Thao tác',
       align: 'right',
-      className: 'whitespace-nowrap',
+      className: '!pl-2.5 !pr-4 whitespace-nowrap',
       cell: (o) => (
         <OrderRowActions
           order={o}
