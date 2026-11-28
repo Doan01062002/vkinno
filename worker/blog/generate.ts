@@ -96,7 +96,7 @@ Quy tắc bắt buộc (chuẩn SEO & GEO):
    - H2 #6: Tần suất bảo dưỡng định kỳ & khi nào nên dùng sản phẩm VKINNO chuyên dụng + kết luận 2–3 câu.
 3. Nêu trung thực cả mẹo tự làm kèm giới hạn/rủi ro cụ thể (ví dụ hạt mài gây xước dăm, giấm không nhũ hóa được dầu gốc khói xe...).
 4. Nhắc sản phẩm VKINNO 1–2 lần, tự nhiên, ở phần phù hợp, bằng link <a href="/san-pham/..."> lấy ĐÚNG đường dẫn trong DỮ KIỆN SẢN PHẨM. Thông tin sản phẩm CHỈ lấy từ DỮ KIỆN SẢN PHẨM, viết khách quan ("theo hướng dẫn của nhà sản xuất", "khi pha đúng tỷ lệ").
-5. KHÔNG bịa số liệu, nghiên cứu, chứng nhận, tên chuyên gia hay trích dẫn. Không dùng: "số 1", "100%", "99,9%", "tốt nhất", "hiệu quả nhất", "rẻ nhất", "chữa khỏi", "diệt sạch", "vĩnh viễn", "thần kỳ". Không hạ thấp thương hiệu khác. Không chèn link ra website ngoài.
+5. KHÔNG bịa số liệu, nghiên cứu, chứng nhận, tên chuyên gia hay trích dẫn. Tuyệt đối KHÔNG viết các từ: "số 1", "100%", "99,9%", "tốt nhất", "hiệu quả nhất", "rẻ nhất", "chữa khỏi", "diệt sạch", "vĩnh viễn", "thần kỳ" ngay cả trong câu phủ định (ví dụ không viết "hỏng vĩnh viễn" hay "sạch 100%", hãy viết "hư hỏng khó phục hồi", "làm sạch tối ưu"). Không hạ thấp thương hiệu khác. Không chèn link ra website ngoài.
 6. Văn phong: xưng "bạn", câu ngắn 15–20 chữ, đoạn văn 2–4 câu rõ ý; tránh tuyệt đối văn mẫu sáo rỗng ("trong thế giới hiện đại", "hãy cùng khám phá", "không thể phủ nhận", "hành trình").
 7. content_html CHỈ dùng thẻ: p, h2, h3, ul, ol, li, strong, em, a, table, thead, tbody, tr, th, td, blockquote. Không dùng h1, br, img, class, style. KHÔNG đưa FAQ vào content_html (ảnh minh hoạ sẽ được hệ thống sinh tự động từ image_prompt và inline_images rồi tự động chèn đúng vị trí H2).
 8. Có thể link tới bài cẩm nang đã có (danh sách BÀI ĐÃ CÓ) bằng <a href="/cam-nang/slug"> nếu thật sự liên quan. Không viết trùng ý bài đã có.
@@ -266,6 +266,21 @@ export async function generateAndSaveBlogCover(opts: {
   return { url: `/files/${key}`, size: outBytes.byteLength, originalSize: img.bytes.byteLength };
 }
 
+/** Làm sạch mô tả cảnh cho AI sinh ảnh: bỏ tên thương hiệu/chữ để mô hình không vẽ nhầm chữ lên tường/vật thể. */
+function cleanScenePrompt(prompt: string, style: string): string {
+  const stripBrands = (s: string) =>
+    s
+      .replace(/\b(vkinno|bossman|visionx\s*clean|visionx|solar\s*shield|clearway\s*glasspro|clearway)\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+  const base = stripBrands(prompt);
+  const st = stripBrands(style);
+  const parts = [base];
+  if (st) parts.push(`Visual photography style: ${st}`);
+  parts.push('Strict constraint: photorealistic clean surface, absolutely zero painted text, zero words, zero letters, zero brand logos, zero watermarks, zero extra spray bottles.');
+  return parts.join('. ');
+}
+
 /** Chèn các <figure> minh hoạ sau các thẻ <h2> tương ứng trong bài viết. */
 function insertInlineFigures(
   html: string,
@@ -390,17 +405,96 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
     return r;
   }
 
-  const title = stripInvisibleChars(article.title);
-  const seoTitle = stripInvisibleChars(article.seo_title);
-  const metaDesc = stripInvisibleChars(article.meta_description);
-  const summary = stripInvisibleChars(article.summary);
-  const content = stripInvisibleChars(unwrapExternalLinks(sanitizeArticleHtml(article.content_html)));
-  const faq = article.faq.slice(0, 6);
-  const primaryKw = article.primary_keyword || topic.primary_keyword;
-  const report = checkQuality(
+  let title = stripInvisibleChars(article.title);
+  let seoTitle = stripInvisibleChars(article.seo_title);
+  let metaDesc = stripInvisibleChars(article.meta_description);
+  let summary = stripInvisibleChars(article.summary);
+  let content = stripInvisibleChars(unwrapExternalLinks(sanitizeArticleHtml(article.content_html)));
+  let faq = article.faq.slice(0, 6);
+  let primaryKw = article.primary_keyword || topic.primary_keyword;
+  let report = checkQuality(
     { ...article, title, seo_title: seoTitle, meta_description: metaDesc, summary, content_html: content, primary_keyword: primaryKw, faq },
     existing.map((p) => p.title),
   );
+
+  // Vòng tự rà soát (Self-Healing Pass 2): nếu bài bị vướng cụm từ cấm hoặc còn mỏng dưới 1.350 chữ → yêu cầu sửa triệt để ngay.
+  if (report.blocking.length > 0 || report.wordCount < 1350) {
+    try {
+      const fixChecklist = [
+        ...report.blocking.map((b) => `- LỖI CHẶN BẮT BUỘC SỬA: ${b}`),
+        ...report.warnings.map((w) => `- CẢNH BÁO SEO/GEO: ${w}`),
+      ].join('\n');
+      const revisePrompt = [
+        `Hãy biên tập và nâng cấp bản nháp JSON sau đây để khắc phục TRIỆT ĐỂ mọi lỗi bên dưới và đạt chiều sâu 1.550–1.900 chữ:`,
+        fixChecklist,
+        '',
+        'Yêu cầu bổ sung:',
+        `- Nếu bị báo từ cấm (như "vĩnh viễn", "100%", "tốt nhất"...), hãy thay thế bằng diễn đạt chuẩn kỹ thuật ("khó phục hồi", "làm sạch tối ưu") ở MỌI nơi (tiêu đề, tóm tắt, nội dung, FAQ).`,
+        `- Đảm bảo tổng độ dài content_html đạt 1.550–1.900 chữ bằng cách đào sâu giải thích nguyên lý, ví dụ thực tế từng bề mặt, checklist kiểm tra, mẹo xử lý và lời khuyên bảo dưỡng.`,
+        `- Giữ nguyên <a href="/san-pham/...">, cấu trúc JSON chuẩn (không trả markdown), và giữ lại image_prompt / inline_images / related_skus.`,
+        '',
+        'BẢN NHÁP HIỆN TẠI (JSON):',
+        JSON.stringify({
+          title,
+          seo_title: seoTitle,
+          slug: article.slug,
+          meta_description: metaDesc,
+          summary,
+          primary_keyword: primaryKw,
+          secondary_keywords: article.secondary_keywords,
+          content_html: content,
+          faq,
+          image_alt: article.image_alt,
+          image_prompt: article.image_prompt,
+          inline_images: article.inline_images,
+          related_skus: article.related_skus,
+        }),
+      ].join('\n');
+      const polishedRes = await generateJson({
+        apiKey: gemini.key,
+        model: modelUsed,
+        system: systemPrompt,
+        prompt: revisePrompt,
+        timeoutMs: 60_000,
+      });
+      if (polishedRes.usage) {
+        usage = {
+          prompt: (usage?.prompt ?? 0) + polishedRes.usage.prompt,
+          output: (usage?.output ?? 0) + polishedRes.usage.output,
+          thoughts: (usage?.thoughts ?? 0) + polishedRes.usage.thoughts,
+        };
+      }
+      const parsed2 = articleSchema.safeParse(extractJson(polishedRes.text));
+      if (parsed2.success) {
+        const a2 = parsed2.data;
+        const t2 = stripInvisibleChars(a2.title);
+        const s2 = stripInvisibleChars(a2.seo_title);
+        const m2 = stripInvisibleChars(a2.meta_description);
+        const sum2 = stripInvisibleChars(a2.summary);
+        const c2 = stripInvisibleChars(unwrapExternalLinks(sanitizeArticleHtml(a2.content_html)));
+        const f2 = a2.faq.slice(0, 6);
+        const pk2 = a2.primary_keyword || primaryKw;
+        const rep2 = checkQuality(
+          { ...a2, title: t2, seo_title: s2, meta_description: m2, summary: sum2, content_html: c2, primary_keyword: pk2, faq: f2 },
+          existing.map((p) => p.title),
+        );
+        // Chấp nhận bản chỉnh sửa nếu giảm lỗi chặn hoặc tăng đáng kể chiều sâu mà không phát sinh lỗi chặn mới
+        if (rep2.blocking.length < report.blocking.length || (rep2.blocking.length <= report.blocking.length && rep2.wordCount >= report.wordCount)) {
+          article = a2;
+          title = t2;
+          seoTitle = s2;
+          metaDesc = m2;
+          summary = sum2;
+          content = c2;
+          faq = f2;
+          primaryKw = pk2;
+          report = rep2;
+        }
+      }
+    } catch (e) {
+      console.warn('[blog] Tự biên tập vòng 2 thất bại, giữ bản nháp vòng 1:', e instanceof Error ? e.message : e);
+    }
+  }
   const topicSkus = parseJsonArray<string>(topic.related_skus_json);
   const skus = [...new Set([...article.related_skus, ...topicSkus])].filter((s) => VALID_SKUS.has(s)).slice(0, 3);
   const cover = products.find((p) => p.sku === skus[0]) ?? products[0];
@@ -410,7 +504,7 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
     const baseImgPrompt =
       article.image_prompt ||
       `Wide 16:9 photorealistic editorial photograph illustrating "${primaryKw}" (${title}) in a clean modern Vietnamese home/facility, open empty surface space on the right third for product display, no bottles, no text.`;
-    const fullImgPrompt = settings.imageStyle ? `${baseImgPrompt}\nStyle: ${settings.imageStyle}` : baseImgPrompt;
+    const fullImgPrompt = cleanScenePrompt(baseImgPrompt, settings.imageStyle);
     try {
       const saved = await generateAndSaveBlogCover({
         env,
@@ -447,7 +541,7 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
     const inserts: { afterH2: number; figureHtml: string }[] = [];
     for (let i = 0; i < inlineSpecs.length; i++) {
       const spec = inlineSpecs[i];
-      const prompt = settings.imageStyle ? `${spec.prompt}\nStyle: ${settings.imageStyle}` : spec.prompt;
+      const prompt = cleanScenePrompt(spec.prompt, settings.imageStyle);
       try {
         const savedInline = await generateAndSaveBlogCover({
           env,

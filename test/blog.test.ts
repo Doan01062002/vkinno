@@ -42,7 +42,7 @@ function schemaOf(html: string): Record<string, unknown>[] {
 /** Bài mẫu Gemini trả về: đủ dài, 4 H2, có link sản phẩm thật. */
 function article(overrides: Record<string, unknown> = {}) {
   const para = '<p>Bạn nên lau kính lái bằng khăn microfiber sạch, làm từng vùng nhỏ và kiểm tra lại dưới ánh đèn để chắc chắn không còn vệt dầu bám trên bề mặt.</p>';
-  const section = (h: string) => `<h2>${h}</h2>${para.repeat(12)}`;
+  const section = (h: string) => `<h2>${h}</h2>${para.repeat(14)}`;
   return {
     title: 'Tẩy màng dầu kính lái ô tô tại nhà an toàn',
     seo_title: 'Tẩy màng dầu kính lái ô tô tại nhà',
@@ -671,7 +671,8 @@ describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
     expect(safeFig).toBe(
       '<figure><img src="/files/products/blog-1.webp" alt="Ảnh minh hoạ" width="1280" height="720" loading="lazy" /><figcaption>Chú thích</figcaption></figure>',
     );
-    const rep = checkQuality(article());
+    const thinHtml = `<h2>Mở đầu</h2>${'<p>Đoạn viết kiểm tra độ sâu chuyên đề dài mười chữ mỗi câu để đạt khoảng một nghìn chữ.</p>'.repeat(65)}<h2>Xử lý</h2><p>Dùng <a href="/san-pham/${PRODUCT.slug}">VisionX Clean</a>.</p><h2>Kết luận</h2><p>Xong.</p>`;
+    const rep = checkQuality(article({ content_html: thinHtml }));
     expect(rep.warnings.some((w) => w.includes('<table>'))).toBe(true);
     expect(rep.warnings.some((w) => w.includes('<ol>'))).toBe(true);
     expect(rep.warnings.some((w) => w.includes('1.400'))).toBe(true);
@@ -700,5 +701,25 @@ describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
     const robots = renderRobots('vkinno.vn');
     expect(robots).toContain('OAI-SearchBot');
     expect(robots).toContain('PerplexityBot');
+  });
+
+  it('vòng tự biên tập Pass 2 sửa lỗi từ cấm ("vĩnh viễn") và mở rộng bài viết dưới 1.350 chữ thành bài đạt chuẩn', async () => {
+    const env = await blogEnv({ GEMINI_API_KEY: 'AIzaPass2SelfHeal1234567890' });
+    await env.DB.prepare("INSERT INTO app_settings (key, value) VALUES ('blog.image_enabled', '0')").run();
+    const pad = '<p>Cặn canxi bám lâu ngày trên bề mặt inox và vách kính gây mất thẩm mỹ nếu không vệ sinh định kỳ đúng cách tại nhà.</p>'.repeat(4);
+    const shortBad = article({
+      content_html:
+        `<h2>Nguyên nhân</h2>${pad}<p>Có thể gây hư hỏng vĩnh viễn cho mặt kính.</p><h2>Xử lý</h2><p>Dùng <a href="/san-pham/${PRODUCT.slug}">VisionX Clean</a>.</p><h2>Bảo dưỡng</h2><p>Lau định kỳ.</p>`,
+    });
+    const cleanLong = article();
+    let pass = 0;
+    vi.stubGlobal('fetch', async () => {
+      pass += 1;
+      return geminiOk(pass === 1 ? shortBad : cleanLong);
+    });
+    const res = await runBlogDaily(env);
+    expect(pass).toBe(2);
+    expect(res.status).toBe('ok');
+    expect(res.post_status).toBe('review');
   });
 });
