@@ -403,12 +403,15 @@ route(
     }
     if (!env.FILES) throw new ApiError(503, 'STORAGE_DISABLED', 'Chưa bật kho lưu trữ ảnh trên máy chủ.');
     const subject = row.primary_keyword ? `${row.primary_keyword} (${row.title})` : row.title;
-    const prompt = `Photorealistic 16:9 editorial hero photograph illustrating "${subject}" for a Vietnamese technical cleaning blog. ${settings.imageStyle || DEFAULT_IMAGE_STYLE} No text, no watermarks, no fake brand logos.`;
+    const relatedSkus = parseJsonArray<string>(row.related_skus_json);
+    const prompt = `Wide 16:9 photorealistic editorial scene illustrating "${subject}" in a clean bright modern Vietnamese home or garage, natural daylight, clear open surface space on the right third for product display, no bottles, no watermarks, no text. ${settings.imageStyle || DEFAULT_IMAGE_STYLE}`;
     const saved = await generateAndSaveBlogCover({
       env,
       apiKey: gemini?.key ?? '',
       model: settings.imageModel,
       prompt,
+      productSku: relatedSkus[0],
+      position: 'right',
     });
     if (!saved) throw new ApiError(502, 'IMAGE_FAILED', 'Không tạo được ảnh từ Gemini.');
     await env.DB.batch([

@@ -3,7 +3,7 @@ import { products } from '../src/data/products';
 import { runBlogDaily, runBlogGeneration } from '../worker/blog/generate';
 import { addHeadingIds, countWords, labelTableCells, sanitizeArticleHtml, slugify } from '../worker/blog/html';
 import { checkQuality } from '../worker/blog/quality';
-import { fillShell, renderRobots } from '../worker/blog/render';
+import { fillShell, postSchema, renderRobots } from '../worker/blog/render';
 import { api, callWorker, createUser, makeEnv } from './helpers';
 import type { Env } from '../worker/index';
 
@@ -496,9 +496,14 @@ describe('khoá Gemini nhập trong admin', () => {
 
 describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
   const TEST_KEY = 'AIzaTestSeoImageKey1234567890';
-  it('lưu quy chuẩn SEO tuỳ biến, sinh ảnh bìa AI nén WebP và tạo lại ảnh cho bài viết', async () => {
+  it('lưu quy chuẩn SEO tuỳ biến, sinh ảnh bìa + 2 ảnh trong bài lồng sản phẩm nén WebP và tạo lại ảnh bìa', async () => {
+    const compositedSkus: string[] = [];
     const env = await blogEnv({
       GEMINI_API_KEY: TEST_KEY,
+      COMPOSITE_PRODUCT: async (sceneBytes, sku) => {
+        compositedSkus.push(sku);
+        return sceneBytes;
+      },
       COMPRESS_IMAGE: async () => ({
         bytes: new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 1, 2, 3]),
         type: 'image/webp',
@@ -547,14 +552,23 @@ describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
 
     const gen = await runBlogGeneration(env, 'manual');
     expect(gen.status).toBe('ok');
-    expect(calls.length).toBe(2);
+    // 1 lần viết bài + 1 ảnh bìa + 2 ảnh minh hoạ trong bài = 4 lần gọi API
+    expect(calls.length).toBe(4);
     const textReq = calls[0] as { systemInstruction: { parts: { text: string }[] } };
     expect(textReq.systemInstruction.parts[0].text).toContain('Luôn có bảng so sánh và CTA cuối bài.');
 
-    const post = await env.DB.prepare('SELECT image_url FROM blog_posts WHERE id = ?').bind(gen.post_id).first<{ image_url: string }>();
+    const post = await env.DB.prepare('SELECT * FROM blog_posts WHERE id = ?').bind(gen.post_id).first<any>();
     expect(post!.image_url).toMatch(/^\/files\/products\/blog-[0-9a-f-]{36}\.webp$/);
+    // Phải lồng sản phẩm VK-VISIONX-CLEAN-500ML ít nhất ở ảnh bìa và ảnh quy trình
+    expect(compositedSkus).toContain('VK-VISIONX-CLEAN-500ML');
+    const inlineFigs = [...String(post!.content_html).matchAll(/<figure><img src="(\/files\/products\/blog-[0-9a-f-]{36}\.webp)"/g)];
+    expect(inlineFigs).toHaveLength(2);
+    // JSON-LD BlogPosting chứa cả ảnh bìa lẫn 2 ảnh trong bài + speakable GEO
+    const schemas = postSchema(post, 'Kỹ thuật VKINNO');
+    expect((schemas[0].image as string[]).length).toBe(3);
+    expect(schemas[0].speakable).toBeDefined();
 
-    // Tạo lại ảnh bìa AI trực tiếp từ API sửa bài
+    // Tạo lại ảnh bìa AI trực tiếp từ API sửa bài (cũng lồng sản phẩm liên quan)
     const regen = await api(env, `/blog/posts/${gen.post_id}/generate-image`, { method: 'POST', body: '{}' }, admin);
     expect(regen.status).toBe(200);
     const regenData = (await regen.json()) as { data: { image_url: string } };
@@ -632,6 +646,7 @@ describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
 
   it('tự động chuyển sang gemini-3.5-flash-lite khi model chính trả 503 high demand', async () => {
     const env = await blogEnv({ GEMINI_API_KEY: 'AIzaFallbackTestKey1234567890' });
+    await env.DB.prepare("INSERT INTO app_settings (key, value) VALUES ('blog.model', 'gemini-3.8-flash') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run();
     const calledModels: string[] = [];
     vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
       const u = String(input);
@@ -646,5 +661,44 @@ describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
     const r = await runBlogDaily(env);
     expect(r.status).toBe('ok');
     expect(calledModels.slice(0, 2)).toEqual(['gemini-3.8-flash', 'gemini-3.5-flash-lite']);
+  });
+
+  it('sanitizeArticleHtml cho phép figure/img cục bộ an toàn; checkQuality nhắc thiếu bảng & dưới 1400 chữ', async () => {
+    const safeFig = sanitizeArticleHtml(
+      '<figure><img src="/files/products/blog-1.webp" alt="Ảnh minh hoạ" width="1280" height="720" loading="lazy"><figcaption>Chú thích</figcaption></figure>' +
+        '<img src="https://evil.com/track.png">',
+    );
+    expect(safeFig).toBe(
+      '<figure><img src="/files/products/blog-1.webp" alt="Ảnh minh hoạ" width="1280" height="720" loading="lazy" /><figcaption>Chú thích</figcaption></figure>',
+    );
+    const rep = checkQuality(article());
+    expect(rep.warnings.some((w) => w.includes('<table>'))).toBe(true);
+    expect(rep.warnings.some((w) => w.includes('<ol>'))).toBe(true);
+    expect(rep.warnings.some((w) => w.includes('1.400'))).toBe(true);
+  });
+
+  it('generateCloudflareImage với flux-2-klein-4b gửi FormData 1024x576 và robot.txt mở AI search', async () => {
+    const { generateCloudflareImage } = await import('../worker/blog/gemini');
+    const fakeJpeg = btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4));
+    let sawForm = false;
+    vi.stubGlobal('fetch', async (_input: RequestInfo | URL, init?: RequestInit) => {
+      expect(init?.body instanceof FormData).toBe(true);
+      const fd = init?.body as FormData;
+      expect(fd.get('width')).toBe('1024');
+      expect(fd.get('height')).toBe('576');
+      sawForm = true;
+      return new Response(JSON.stringify({ success: true, result: { image: fakeJpeg } }), { status: 200 });
+    });
+    const img = await generateCloudflareImage({
+      accountId: 'acc1',
+      apiToken: 'tok1',
+      model: '@cf/black-forest-labs/flux-2-klein-4b',
+      prompt: 'Clean garage',
+    });
+    expect(sawForm).toBe(true);
+    expect(img.mimeType).toBe('image/jpeg');
+    const robots = renderRobots('vkinno.vn');
+    expect(robots).toContain('OAI-SearchBot');
+    expect(robots).toContain('PerplexityBot');
   });
 });

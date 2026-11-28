@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runBackup } from '../worker/admin/scheduled';
 import { createDiskR2 } from '../scripts/r2-disk';
-import { compressImageWithSharp } from '../scripts/server';
+import { compressImageWithSharp, compositeProductWithSharp } from '../scripts/server';
 import { api, callWorker, createUser, makeEnv } from './helpers';
 
 describe('Lưu trữ đĩa VPS & nén ảnh tải lên', () => {
@@ -102,5 +102,18 @@ describe('Lưu trữ đĩa VPS & nén ảnh tải lên', () => {
     expect(bkp.key).toMatch(/^backups\/\d{4}-\d{2}-\d{2}\.json\.gz$/);
     expect(await env.FILES.head(bkp.key)).toBeTruthy();
     expect((await callWorker(new Request(`https://test.local/files/${bkp.key}`), env)).status).toBe(404);
+  });
+
+  it('compositeProductWithSharp lồng ảnh cutout sản phẩm VKINNO lên nền 1280×720', async () => {
+    const bg = await sharp({
+      create: { width: 1024, height: 576, channels: 3, background: { r: 215, g: 225, b: 235 } },
+    })
+      .jpeg()
+      .toBuffer();
+    const out = await compositeProductWithSharp(new Uint8Array(bg), 'VK-VISIONX-CLEAN-500ML', 'right');
+    expect(out).not.toBeNull();
+    const meta = await sharp(Buffer.from(out!)).metadata();
+    expect(meta.width).toBe(1280);
+    expect(meta.height).toBe(720);
   });
 });

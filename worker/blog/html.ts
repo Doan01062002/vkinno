@@ -14,8 +14,27 @@ export function jsonForScript(data: unknown): string {
 }
 
 const ALLOWED = new Set([
-  'p', 'h2', 'h3', 'ul', 'ol', 'li', 'strong', 'em', 'a', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'blockquote',
+  'p',
+  'h2',
+  'h3',
+  'ul',
+  'ol',
+  'li',
+  'strong',
+  'em',
+  'a',
+  'table',
+  'thead',
+  'tbody',
+  'tr',
+  'th',
+  'td',
+  'blockquote',
+  'figure',
+  'figcaption',
+  'img',
 ]);
+const VOID_TAGS = new Set(['img']);
 /** Thẻ bị bỏ cả nội dung bên trong. */
 const DROP_WITH_CONTENT = ['script', 'style', 'iframe', 'object', 'embed', 'noscript', 'template', 'svg', 'math', 'form', 'textarea', 'select', 'button'];
 const RENAME: Record<string, string> = { b: 'strong', i: 'em', h1: 'h2', h4: 'h3', h5: 'h3', h6: 'h3' };
@@ -58,8 +77,16 @@ function cleanText(t: string): string {
   return t.replace(/&(?!(?:[a-zA-Z]{2,10}|#\d{1,6}|#x[0-9a-fA-F]{1,6});)/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+function safeImgSrc(raw: string): string | null {
+  const s = raw.trim();
+  if (!s.startsWith('/files/') && !s.startsWith('/images/') && !s.startsWith('/videos/')) return null;
+  if (/[\s"'<>]/.test(s) || s.includes('..')) return null;
+  return s;
+}
+
 /**
- * Lọc HTML bài viết theo danh sách thẻ cho phép. Bỏ mọi thuộc tính trừ `href` của `<a>`;
+ * Lọc HTML bài viết theo danh sách thẻ cho phép. Bỏ mọi thuộc tính trừ `href` của `<a>`
+ * và thuộc tính an toàn (`src`, `alt`, `width`, `height`, `loading`) của `<img>`;
  * link ngoài thêm `rel="nofollow noopener" target="_blank"`. Thẻ lạ bị bỏ (giữ chữ bên trong),
  * script/style/iframe... bị bỏ cả nội dung. Tự đóng các thẻ còn mở.
  */
@@ -82,9 +109,20 @@ export function sanitizeArticleHtml(input: string, siteHost = 'vkinno.vn'): stri
     name = RENAME[name] ?? name;
     if (!ALLOWED.has(name)) continue;
     if (closing) {
+      if (VOID_TAGS.has(name)) continue;
       const idx = stack.lastIndexOf(name);
       if (idx === -1) continue;
       while (stack.length > idx) out.push(`</${stack.pop()}>`);
+      continue;
+    }
+    if (name === 'img') {
+      const src = safeImgSrc(readAttr(m[3], 'src') ?? '');
+      if (!src) continue;
+      const alt = esc(readAttr(m[3], 'alt') ?? '');
+      const w = Number(readAttr(m[3], 'width') ?? 0);
+      const h = Number(readAttr(m[3], 'height') ?? 0);
+      const dims = w > 0 && h > 0 ? ` width="${Math.round(w)}" height="${Math.round(h)}"` : '';
+      out.push(`<img src="${esc(src)}" alt="${alt}"${dims} loading="lazy" />`);
       continue;
     }
     if (name === 'a') {
@@ -104,7 +142,7 @@ export function sanitizeArticleHtml(input: string, siteHost = 'vkinno.vn'): stri
   while (stack.length) out.push(`</${stack.pop()}>`);
   return out
     .join('')
-    .replace(/<(p|li|h2|h3|strong|em)>\s*<\/\1>/g, '')
+    .replace(/<(p|li|h2|h3|strong|em|figcaption|figure)>\s*<\/\1>/g, '')
     .trim();
 }
 

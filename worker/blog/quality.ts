@@ -81,8 +81,14 @@ export function checkQuality(p: QualityInput, existingTitles: string[] = []): Qu
   if (p.meta_description.length < 110 || p.meta_description.length > 170) {
     warnings.push(`Meta description ${p.meta_description.length} ký tự (nên 140–160).`);
   }
-  if (wordCount >= MIN_WORDS && wordCount < 1200) {
-    warnings.push(`Độ dài ${wordCount} chữ (nên ≥ 1.200–1.500 chữ để phủ sâu chủ đề SEO).`);
+  if (wordCount >= MIN_WORDS && wordCount < 1400) {
+    warnings.push(`Độ dài ${wordCount} chữ (nên ≥ 1.400–1.800 chữ để phủ sâu chuẩn SEO & GEO).`);
+  }
+  if (!/<table[\s>]/i.test(p.content_html)) {
+    warnings.push('Thiếu bảng so sánh hoặc bảng thông số (<table>) giúp người đọc & AI Overviews trích xuất nhanh.');
+  }
+  if (!/<ol[\s>]/i.test(p.content_html)) {
+    warnings.push('Nên có danh sách quy trình từng bước dạng đánh số (<ol>).');
   }
   const kw = p.primary_keyword?.trim().toLowerCase();
   if (kw) {

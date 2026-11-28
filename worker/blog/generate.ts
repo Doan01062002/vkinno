@@ -7,7 +7,7 @@ import { ApiError } from '../lib/http';
 import { sendTelegramAlert } from '../lib/notify';
 import { extractJson, GeminiError, generateCloudflareImage, generateImage, generateJson } from './gemini';
 import { getGeminiKey } from './gemini-key';
-import { sanitizeArticleHtml, slugify } from './html';
+import { countWords, esc, sanitizeArticleHtml, slugify } from './html';
 import { checkQuality, stripInvisibleChars, unwrapExternalLinks } from './quality';
 import { parseJsonArray, readBlogSettings } from './store';
 
@@ -31,6 +31,14 @@ export interface TopicRow {
   attempts: number;
 }
 
+const inlineImageSchema = z.object({
+  after_h2: z.number().int().min(1).max(10).optional().default(2),
+  prompt: z.string().trim().min(15).max(500),
+  alt: z.string().trim().min(5).max(200),
+  caption: z.string().trim().min(5).max(240),
+  with_product: z.boolean().optional().default(false),
+});
+
 const articleSchema = z.object({
   title: z.string().trim().min(10).max(150),
   seo_title: z.string().trim().min(5).max(120),
@@ -47,6 +55,7 @@ const articleSchema = z.object({
     .default([]),
   image_alt: z.string().trim().max(200).optional().default(''),
   image_prompt: z.string().trim().max(600).optional().default(''),
+  inline_images: z.array(inlineImageSchema).max(3).optional().default([]),
   related_skus: z.array(z.string().trim()).max(6).optional().default([]),
 });
 
@@ -73,30 +82,40 @@ function productFacts(skus: string[]): string {
   );
 }
 
-export const SYSTEM_PROMPT = `Bạn là biên tập viên kỹ thuật của VKINNO (Công ty TNHH Công nghệ Vĩnh Khang, Hà Nội) — nhà sản xuất chất tẩy rửa nền nước Deion: vệ sinh tấm pin mặt trời, tẩy cặn canxi, tẩy dầu mỡ bếp, lau kính, chăm sóc kính ô tô.
-Nhiệm vụ: viết MỘT bài hướng dẫn tiếng Việt thật sự hữu ích cho người đọc Việt Nam (chủ nhà, chủ xe, chủ hệ điện mặt trời), đủ tốt để đứng top Google cho từ khoá được giao mà không vi phạm chính sách spam của Google.
+export const SYSTEM_PROMPT = `Bạn là biên tập viên kỹ thuật cao cấp của VKINNO (Công ty TNHH Công nghệ Vĩnh Khang, Hà Nội) — nhà sản xuất chất tẩy rửa nền nước Deion: vệ sinh tấm pin mặt trời, tẩy cặn canxi, tẩy dầu mỡ bếp, lau kính, chăm sóc kính ô tô.
+Nhiệm vụ: viết MỘT bài hướng dẫn chuyên sâu tiếng Việt chuẩn Google E-E-A-T & GEO (AI Search Optimization), đủ chiều sâu để đứng top Google & được AI Overviews/ChatGPT trích dẫn cho từ khoá được giao mà không vi phạm chính sách spam của Google.
 
-Quy tắc bắt buộc:
-1. Trả lời đúng ý định tìm kiếm ngay trong 2–3 câu đầu. Viết cụ thể: tỷ lệ pha, thời gian, dụng cụ, thứ tự bước, cách nhận biết bề mặt, khi nào KHÔNG nên làm.
-2. Độ dài nội dung 1.200–1.600 chữ. Cấu trúc gợi ý: mở bài ngắn → các H2 (nguyên nhân/nhận biết, chuẩn bị, quy trình từng bước dạng <ol>, sai lầm thường gặp, lưu ý an toàn & vật liệu, khi nào nên dùng sản phẩm chuyên dụng) → kết luận 2–3 câu. Có thể dùng 1 bảng so sánh nếu giúp người đọc.
-3. Nêu trung thực cả mẹo tự làm (giấm, baking soda, chanh, nước rửa chén...) kèm giới hạn và rủi ro của chúng.
-4. Nhắc sản phẩm VKINNO 1–2 lần, tự nhiên, ở phần phù hợp, bằng link <a href="/san-pham/..."> lấy ĐÚNG đường dẫn trong DỮ KIỆN SẢN PHẨM. Thông tin sản phẩm CHỈ lấy từ DỮ KIỆN SẢN PHẨM, viết dè dặt ("theo hướng dẫn của nhà sản xuất", "khi pha đúng tỷ lệ").
-5. KHÔNG bịa số liệu, nghiên cứu, chứng nhận, tên chuyên gia hay trích dẫn. Không dùng: "số 1", "100%", "99,9%", "tốt nhất", "hiệu quả nhất", "rẻ nhất", "chữa khỏi", "diệt sạch", "vĩnh viễn", "thần kỳ". Không so sánh hạ thấp thương hiệu khác. Không chèn link ra website ngoài.
-6. Văn phong: xưng "bạn", câu ngắn, rõ, thân thiện, chuyên môn; không văn mẫu kiểu "trong thế giới hiện đại", "hãy cùng khám phá", "không thể phủ nhận".
-7. content_html CHỈ dùng thẻ: p, h2, h3, ul, ol, li, strong, em, a, table, thead, tbody, tr, th, td, blockquote. Không dùng h1, br, ảnh, class, style. KHÔNG đưa FAQ vào content_html.
-8. Có thể link tới bài cẩm nang đã có (danh sách BÀI ĐÃ CÓ) bằng <a href="/cam-nang/slug"> nếu thật sự liên quan. Không viết trùng ý một bài đã có.
+Quy tắc bắt buộc (chuẩn SEO & GEO):
+1. Answer-First (30% đầu trang): 2–3 câu đầu (40–60 chữ) PHẢI định nghĩa/trả lời thẳng câu hỏi tìm kiếm kèm từ khoá chính. Ngay sau đoạn mở đầu, BẮT BUỘC đặt 1 khối <blockquote> tóm tắt nhanh: tỷ lệ pha, thời gian ủ (2–5 phút), dụng cụ cần chuẩn bị và bề mặt an toàn/cấm dùng — viết ngắn gọn, dễ trích dẫn nguyên khối.
+2. Độ sâu bắt buộc 1.500–2.000 chữ (KHÔNG viết sơ sài dưới 1.400 chữ). Gồm 5–7 thẻ <h2> rõ ràng (nên có tiêu đề dạng câu hỏi tự nhiên khớp truy vấn người dùng), mỗi <h2> dài 220–320 chữ và mở đầu bằng 1 câu chốt Answer-First:
+   - H2 #1: Dấu hiệu nhận biết, nguyên nhân kỹ thuật & hậu quả nếu để lâu.
+   - H2 #2: BẮT BUỘC có 1 bảng so sánh (<table> có <thead>/<tbody>) đối chiếu phương pháp dân gian tại nhà (giấm, chanh, baking soda, kem đánh răng, nước rửa chén...) với dung dịch chuyên dụng về hiệu quả gốc bẩn, độ an toàn vật liệu/gioăng/lớp phủ và thời gian xử lý.
+   - H2 #3: Chuẩn bị dụng cụ & điều kiện thi công (nhiệt độ bề mặt, kiểm tra góc khuất, găng tay).
+   - H2 #4: Quy trình xử lý chuẩn từng bước dạng danh sách <ol> đánh số (nêu rõ định lượng, kích thước khoang xử lý 40×40cm, thời gian chờ ngấm 2–5 phút, cách xả sạch & lau khô).
+   - H2 #5: Sai lầm thường gặp & danh mục bề mặt TUYỆT ĐỐI KHÔNG DÙNG (lấy đúng từ DỮ KIỆN SẢN PHẨM).
+   - H2 #6: Tần suất bảo dưỡng định kỳ & khi nào nên dùng sản phẩm VKINNO chuyên dụng + kết luận 2–3 câu.
+3. Nêu trung thực cả mẹo tự làm kèm giới hạn/rủi ro cụ thể (ví dụ hạt mài gây xước dăm, giấm không nhũ hóa được dầu gốc khói xe...).
+4. Nhắc sản phẩm VKINNO 1–2 lần, tự nhiên, ở phần phù hợp, bằng link <a href="/san-pham/..."> lấy ĐÚNG đường dẫn trong DỮ KIỆN SẢN PHẨM. Thông tin sản phẩm CHỈ lấy từ DỮ KIỆN SẢN PHẨM, viết khách quan ("theo hướng dẫn của nhà sản xuất", "khi pha đúng tỷ lệ").
+5. KHÔNG bịa số liệu, nghiên cứu, chứng nhận, tên chuyên gia hay trích dẫn. Không dùng: "số 1", "100%", "99,9%", "tốt nhất", "hiệu quả nhất", "rẻ nhất", "chữa khỏi", "diệt sạch", "vĩnh viễn", "thần kỳ". Không hạ thấp thương hiệu khác. Không chèn link ra website ngoài.
+6. Văn phong: xưng "bạn", câu ngắn 15–20 chữ, đoạn văn 2–4 câu rõ ý; tránh tuyệt đối văn mẫu sáo rỗng ("trong thế giới hiện đại", "hãy cùng khám phá", "không thể phủ nhận", "hành trình").
+7. content_html CHỈ dùng thẻ: p, h2, h3, ul, ol, li, strong, em, a, table, thead, tbody, tr, th, td, blockquote. Không dùng h1, br, img, class, style. KHÔNG đưa FAQ vào content_html (ảnh minh hoạ sẽ được hệ thống sinh tự động từ image_prompt và inline_images rồi tự động chèn đúng vị trí H2).
+8. Có thể link tới bài cẩm nang đã có (danh sách BÀI ĐÃ CÓ) bằng <a href="/cam-nang/slug"> nếu thật sự liên quan. Không viết trùng ý bài đã có.
 
 Trả về DUY NHẤT một đối tượng JSON với các khoá:
 {"title": "tiêu đề H1 ≤ 70 ký tự, chứa từ khoá chính",
  "seo_title": "thẻ title ≤ 60 ký tự, không chứa chữ VKINNO",
  "slug": "duong-dan-khong-dau-ngan-gon-chua-tu-khoa",
- "meta_description": "140–160 ký tự: từ khoá + lợi ích + lời mời đọc",
+ "meta_description": "140–160 ký tự: khác SEO Title, có lợi ích + lời mời đọc",
  "summary": "sapo 1–2 câu ≤ 220 ký tự",
  "primary_keyword": "...", "secondary_keywords": ["3–6 từ khoá phụ"],
- "content_html": "<p>...</p><h2>...</h2>...",
- "faq": [{"q": "câu hỏi người dùng hay hỏi", "a": "trả lời 1–3 câu"}] (4–5 câu),
- "image_alt": "mô tả ảnh minh hoạ có từ khoá ≤ 120 ký tự",
- "image_prompt": "Detailed English prompt (40-80 words) for a photorealistic 16:9 editorial hero photo showing the real cleaning scene/surface in Vietnam, natural daylight, clean composition, NO text/watermarks/logos.",
+ "content_html": "<p>...</p><blockquote>...</blockquote><h2>...</h2>...",
+ "faq": [{"q": "câu hỏi người dùng hay hỏi", "a": "trả lời rõ 2–3 câu"}] (4–5 câu),
+ "image_alt": "mô tả ảnh bìa có từ khoá ≤ 120 ký tự",
+ "image_prompt": "Detailed English prompt (45-80 words) for a wide 16:9 photorealistic editorial scene showing the clean surface/environment in Vietnam with open clear space on the right third of the counter/hood/table for real product compositing, natural daylight, NO bottles, NO containers, NO text/watermarks/logos.",
+ "inline_images": [
+   {"after_h2": 1, "with_product": false, "alt": "mô tả ảnh #1 có từ khoá", "caption": "Chú thích tiếng Việt 8–16 từ cho ảnh cận cảnh vấn đề trước khi xử lý", "prompt": "Wide 16:9 realistic close-up editorial photograph illustrating the real problem/dirty surface condition described in the article, natural daylight, NO text, NO logos, NO bottles."},
+   {"after_h2": 4, "with_product": true, "alt": "mô tả ảnh #2 có từ khoá + sản phẩm", "caption": "Chú thích tiếng Việt 8–16 từ cho ảnh thao tác/kết quả với dung dịch VKINNO", "prompt": "Wide 16:9 realistic editorial photograph of a clean sparkling surface with microfiber cloth and open space on the left third countertop for product placement, natural daylight, NO bottles, NO text, NO logos."}
+ ],
  "related_skus": ["SKU trong DỮ KIỆN SẢN PHẨM"]}`;
 
 export function buildPrompt(topic: TopicRow, existing: { title: string; slug: string }[]): string {
@@ -158,25 +177,39 @@ async function logRun(
     .run();
 }
 
-/** Sinh ảnh bìa AI (Cloudflare Workers AI hoặc Gemini Image), tự nén WebP nếu máy chủ hỗ trợ (sharp), rồi lưu vào kho FILES. */
+/** Sinh ảnh bìa AI (Cloudflare Workers AI hoặc Gemini Image), tuỳ chọn lồng sản phẩm VKINNO thật, nén WebP và lưu vào kho FILES. */
 export async function generateAndSaveBlogCover(opts: {
   env: Env;
   apiKey: string;
   model: string;
   prompt: string;
+  productSku?: string;
+  position?: 'right' | 'left';
 }): Promise<{ url: string; size: number; originalSize: number } | null> {
   if (!opts.env.FILES) return null;
-  const cfModel = '@cf/black-forest-labs/flux-1-schnell';
+  const cfFallback = '@cf/black-forest-labs/flux-1-schnell';
+  const cfDefault = '@cf/black-forest-labs/flux-2-klein-4b';
   const hasCf = Boolean(opts.env.CF_ACCOUNT_ID && opts.env.CF_AI_TOKEN);
   let img;
   if (opts.model.startsWith('@cf/')) {
     if (!hasCf) throw new Error('Thiếu CF_ACCOUNT_ID hoặc CF_AI_TOKEN cho Cloudflare Workers AI.');
-    img = await generateCloudflareImage({
-      accountId: opts.env.CF_ACCOUNT_ID!,
-      apiToken: opts.env.CF_AI_TOKEN!,
-      model: opts.model,
-      prompt: opts.prompt,
-    });
+    try {
+      img = await generateCloudflareImage({
+        accountId: opts.env.CF_ACCOUNT_ID!,
+        apiToken: opts.env.CF_AI_TOKEN!,
+        model: opts.model,
+        prompt: opts.prompt,
+      });
+    } catch (err) {
+      if (opts.model === cfFallback) throw err;
+      console.warn(`[blog] ${opts.model} lỗi, thử fallback sang ${cfFallback}:`, err instanceof Error ? err.message : err);
+      img = await generateCloudflareImage({
+        accountId: opts.env.CF_ACCOUNT_ID!,
+        apiToken: opts.env.CF_AI_TOKEN!,
+        model: cfFallback,
+        prompt: opts.prompt,
+      });
+    }
   } else {
     try {
       if (!opts.apiKey) throw new Error('Chưa có khoá Gemini.');
@@ -184,20 +217,41 @@ export async function generateAndSaveBlogCover(opts: {
     } catch (err) {
       if (!hasCf) throw err;
       console.warn('[blog] Gemini tạo ảnh lỗi, tự chuyển sang Cloudflare Workers AI:', err instanceof Error ? err.message : err);
-      img = await generateCloudflareImage({
-        accountId: opts.env.CF_ACCOUNT_ID!,
-        apiToken: opts.env.CF_AI_TOKEN!,
-        model: cfModel,
-        prompt: opts.prompt,
-      });
+      try {
+        img = await generateCloudflareImage({
+          accountId: opts.env.CF_ACCOUNT_ID!,
+          apiToken: opts.env.CF_AI_TOKEN!,
+          model: cfDefault,
+          prompt: opts.prompt,
+        });
+      } catch {
+        img = await generateCloudflareImage({
+          accountId: opts.env.CF_ACCOUNT_ID!,
+          apiToken: opts.env.CF_AI_TOKEN!,
+          model: cfFallback,
+          prompt: opts.prompt,
+        });
+      }
     }
   }
   let outBytes = img.bytes;
   let outType: string = img.mimeType;
   let ext = img.mimeType === 'image/jpeg' ? 'jpg' : img.mimeType === 'image/webp' ? 'webp' : 'png';
+  if (opts.productSku && opts.env.COMPOSITE_PRODUCT) {
+    try {
+      const comp = await opts.env.COMPOSITE_PRODUCT(outBytes, opts.productSku, opts.position ?? 'right');
+      if (comp && comp.byteLength > 0) {
+        outBytes = new Uint8Array(comp);
+        outType = 'image/jpeg';
+        ext = 'jpg';
+      }
+    } catch (e) {
+      console.error('[blog] Lồng ảnh sản phẩm thất bại, dùng ảnh nền AI:', e);
+    }
+  }
   if (opts.env.COMPRESS_IMAGE) {
     try {
-      const compressed = await opts.env.COMPRESS_IMAGE(img.bytes, img.mimeType);
+      const compressed = await opts.env.COMPRESS_IMAGE(outBytes, outType);
       if (compressed && compressed.bytes.byteLength > 0 && compressed.bytes.byteLength < outBytes.byteLength) {
         outBytes = new Uint8Array(compressed.bytes);
         outType = compressed.type;
@@ -210,6 +264,34 @@ export async function generateAndSaveBlogCover(opts: {
   const key = `products/blog-${crypto.randomUUID()}.${ext}`;
   await opts.env.FILES.put(key, outBytes, { httpMetadata: { contentType: outType } });
   return { url: `/files/${key}`, size: outBytes.byteLength, originalSize: img.bytes.byteLength };
+}
+
+/** Chèn các <figure> minh hoạ sau các thẻ <h2> tương ứng trong bài viết. */
+function insertInlineFigures(
+  html: string,
+  inserts: { afterH2: number; figureHtml: string }[],
+): string {
+  if (!inserts.length) return html;
+  const h2Matches = [...html.matchAll(/<h2\b[^>]*>[\s\S]*?<\/h2>/gi)];
+  if (!h2Matches.length) return html;
+  // Tính vị trí chèn sau phần mở đầu/đoạn đầu dưới H2 mục tiêu (hoặc cuối H2 nếu không có <p>)
+  const patches: { pos: number; text: string }[] = [];
+  for (const ins of inserts) {
+    const idx = Math.min(Math.max(1, ins.afterH2), h2Matches.length) - 1;
+    const h2 = h2Matches[idx];
+    const start = (h2.index ?? 0) + h2[0].length;
+    const nextH2Pos = idx + 1 < h2Matches.length ? (h2Matches[idx + 1].index ?? html.length) : html.length;
+    const section = html.slice(start, nextH2Pos);
+    const firstBlock = /<\/(?:p|ol|ul|table|blockquote)>/i.exec(section);
+    const insertAt = firstBlock ? start + firstBlock.index + firstBlock[0].length : start;
+    patches.push({ pos: insertAt, text: ins.figureHtml });
+  }
+  patches.sort((a, b) => b.pos - a.pos);
+  let out = html;
+  for (const p of patches) {
+    out = out.slice(0, p.pos) + p.text + out.slice(p.pos);
+  }
+  return out;
 }
 
 /** Chạy một lần viết bài. Không ném lỗi với cron; với manual ném ApiError khi vượt hạn mức/thiếu cấu hình. */
@@ -323,10 +405,11 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
   const skus = [...new Set([...article.related_skus, ...topicSkus])].filter((s) => VALID_SKUS.has(s)).slice(0, 3);
   const cover = products.find((p) => p.sku === skus[0]) ?? products[0];
   let imageUrl = cover.image_url;
+  let finalContent = content;
   if (settings.imageEnabled && env.FILES) {
     const baseImgPrompt =
       article.image_prompt ||
-      `Photorealistic 16:9 editorial photograph illustrating "${primaryKw}" (${title}) in a clean modern Vietnamese home/facility.`;
+      `Wide 16:9 photorealistic editorial photograph illustrating "${primaryKw}" (${title}) in a clean modern Vietnamese home/facility, open empty surface space on the right third for product display, no bottles, no text.`;
     const fullImgPrompt = settings.imageStyle ? `${baseImgPrompt}\nStyle: ${settings.imageStyle}` : baseImgPrompt;
     try {
       const saved = await generateAndSaveBlogCover({
@@ -334,12 +417,61 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
         apiKey: gemini.key,
         model: settings.imageModel,
         prompt: fullImgPrompt,
+        productSku: cover.sku,
+        position: 'right',
       });
       if (saved) imageUrl = saved.url;
     } catch (e) {
       console.error('[blog] Tạo ảnh bìa AI thất bại, dùng ảnh sản phẩm mặc định:', e);
     }
+
+    // Sinh thêm tối đa 2 ảnh minh hoạ đặt xen kẽ trong bài (ảnh tình huống + ảnh thao tác kèm sản phẩm VKINNO thật)
+    const inlineSpecs = article.inline_images?.length
+      ? article.inline_images.slice(0, 2)
+      : [
+          {
+            after_h2: 1,
+            with_product: false,
+            alt: `Hiện tượng thực tế cần xử lý ${primaryKw}`,
+            caption: `Dấu hiệu bề mặt cần xử lý ${primaryKw} trước khi vệ sinh`,
+            prompt: `Wide 16:9 photorealistic closeup editorial photo showing the dirty or stained surface needing "${primaryKw}", natural daylight, no bottles, no text, no watermarks.`,
+          },
+          {
+            after_h2: 4,
+            with_product: true,
+            alt: `Quy trình xử lý ${primaryKw} với ${cover.name}`,
+            caption: `Thao tác làm sạch đúng chuẩn kết hợp cùng ${cover.name}`,
+            prompt: `Wide 16:9 photorealistic photo of a sparkling clean surface in Vietnam with microfiber cloth and open counter space on the left third, bright natural daylight, no bottles, no text.`,
+          },
+        ];
+    const inserts: { afterH2: number; figureHtml: string }[] = [];
+    for (let i = 0; i < inlineSpecs.length; i++) {
+      const spec = inlineSpecs[i];
+      const prompt = settings.imageStyle ? `${spec.prompt}\nStyle: ${settings.imageStyle}` : spec.prompt;
+      try {
+        const savedInline = await generateAndSaveBlogCover({
+          env,
+          apiKey: gemini.key,
+          model: settings.imageModel,
+          prompt,
+          productSku: spec.with_product ? cover.sku : undefined,
+          position: i % 2 === 0 ? 'left' : 'right',
+        });
+        if (savedInline) {
+          inserts.push({
+            afterH2: spec.after_h2,
+            figureHtml: `<figure><img src="${esc(savedInline.url)}" alt="${esc(spec.alt)}" width="1280" height="720" loading="lazy" /><figcaption>${esc(spec.caption)}</figcaption></figure>`,
+          });
+        }
+      } catch (e) {
+        console.error(`[blog] Tạo ảnh minh hoạ #${i + 1} thất bại:`, e);
+      }
+    }
+    if (inserts.length) {
+      finalContent = insertInlineFigures(content, inserts);
+    }
   }
+  const finalWordCount = countWords(finalContent);
   const passed = report.blocking.length === 0;
   const status = !passed ? 'draft' : settings.autoPublish ? 'published' : 'review';
   const slug = await uniqueSlug(db, article.slug || title);
@@ -358,7 +490,7 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
       seoTitle,
       metaDesc,
       summary,
-      content,
+      finalContent,
       JSON.stringify(faq),
       imageUrl,
       article.image_alt || title,
@@ -368,7 +500,7 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
       status,
       modelUsed,
       topic.id,
-      report.wordCount,
+      finalWordCount,
       notes,
     )
     .run();

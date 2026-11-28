@@ -194,32 +194,53 @@ export async function generateImage(opts: {
 
 const CF_MODEL_RE = /^@cf\/[a-zA-Z0-9._/-]+$/;
 
-/** Sinh ảnh từ Cloudflare Workers AI (ví dụ @cf/black-forest-labs/flux-1-schnell, miễn phí 10.000 Neurons/ngày). */
+/** Sinh ảnh từ Cloudflare Workers AI (hỗ trợ cả FLUX.2 multipart 16:9 và FLUX.1 JSON). */
 export async function generateCloudflareImage(opts: {
   accountId: string;
   apiToken: string;
   model: string;
   prompt: string;
   steps?: number;
+  width?: number;
+  height?: number;
   timeoutMs?: number;
 }): Promise<GeminiImageResult> {
   if (!CF_MODEL_RE.test(opts.model)) throw new GeminiError(`Tên model Cloudflare AI không hợp lệ: ${opts.model}`, 400);
   const timeout = opts.timeoutMs ?? 120_000;
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
+  const isFlux2 = opts.model.includes('flux-2');
+  const url = `https://api.cloudflare.com/client/v4/accounts/${opts.accountId}/ai/run/${opts.model}`;
   try {
-    const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${opts.accountId}/ai/run/${opts.model}`, {
-      method: 'POST',
-      signal: ctrl.signal,
-      headers: {
-        Authorization: `Bearer ${opts.apiToken}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        prompt: opts.prompt,
-        steps: opts.steps ?? 4,
-      }),
-    });
+    let res: Response;
+    if (isFlux2) {
+      const form = new FormData();
+      form.append('prompt', opts.prompt);
+      form.append('width', String(opts.width ?? 1024));
+      form.append('height', String(opts.height ?? 576));
+      if (!opts.model.includes('flux-2-klein-4b')) {
+        form.append('steps', String(opts.steps ?? 4));
+      }
+      res = await fetch(url, {
+        method: 'POST',
+        signal: ctrl.signal,
+        headers: { Authorization: `Bearer ${opts.apiToken}` },
+        body: form,
+      });
+    } else {
+      res = await fetch(url, {
+        method: 'POST',
+        signal: ctrl.signal,
+        headers: {
+          Authorization: `Bearer ${opts.apiToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          prompt: opts.prompt,
+          steps: opts.steps ?? 4,
+        }),
+      });
+    }
     if (!res.ok) {
       throw new GeminiError(`Cloudflare AI ảnh lỗi ${res.status}: ${await errorText(res)}`, res.status);
     }

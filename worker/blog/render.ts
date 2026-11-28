@@ -41,17 +41,22 @@ function relatedProducts(post: BlogPostRow) {
     .slice(0, 3);
 }
 
-/** JSON-LD: BlogPosting + BreadcrumbList (+ FAQPage nếu có FAQ). */
+function extractBodyImages(html: string): string[] {
+  return [...String(html ?? '').matchAll(/<img\b[^>]*\bsrc="([^"]+)"/gi)].map((m) => m[1]);
+}
+
+/** JSON-LD: BlogPosting + BreadcrumbList (+ FAQPage nếu có FAQ), chuẩn E-E-A-T & GEO Speakable. */
 export function postSchema(post: BlogPostRow, author: string): Record<string, unknown>[] {
   const url = postUrl(post.slug);
   const faq = parseJsonArray<FaqItem>(post.faq_json).filter((f) => f && f.q && f.a);
+  const images = [...new Set([absoluteImage(post.image_url), ...extractBodyImages(post.content_html).map(absoluteImage)])];
   const out: Record<string, unknown>[] = [
     {
       '@context': 'https://schema.org',
       '@type': 'BlogPosting',
       headline: post.title,
       description: post.meta_description || post.summary,
-      image: [absoluteImage(post.image_url)],
+      image: images,
       datePublished: sqlToIso(post.published_at || post.created_at),
       dateModified: sqlToIso(post.updated_at),
       wordCount: post.word_count,
@@ -59,11 +64,20 @@ export function postSchema(post: BlogPostRow, author: string): Record<string, un
       keywords: [post.primary_keyword, ...parseJsonArray<string>(post.secondary_keywords_json)].filter(Boolean).join(', '),
       mainEntityOfPage: { '@type': 'WebPage', '@id': url },
       url,
-      author: { '@type': 'Organization', name: author, url: `${SITE_URL}/gioi-thieu` },
+      author: {
+        '@type': 'Organization',
+        name: author,
+        url: `${SITE_URL}/gioi-thieu`,
+        description: 'Đội ngũ nghiên cứu và kỹ thuật làm sạch bề mặt VKINNO (Công ty TNHH Công nghệ Vĩnh Khang).',
+      },
       publisher: {
         '@type': 'Organization',
         name: 'VKINNO',
         logo: { '@type': 'ImageObject', url: `${SITE_URL}/logo.png` },
+      },
+      speakable: {
+        '@type': 'SpeakableSpecification',
+        cssSelector: ['h1', '.vk-post-hero__summary', '.vk-article > blockquote:first-of-type', '.vk-article > h2 + p'],
       },
     },
     {
@@ -220,7 +234,7 @@ export function renderPostBody(
       post.image_url
         ? `<figure class="vk-post-cover"><img src="${esc(post.image_url)}" alt="${esc(
             post.image_alt || post.title,
-          )}" width="1200" height="675" fetchpriority="high" /></figure>`
+          )}" width="1280" height="720" fetchpriority="high" /></figure>`
         : ''
     }
 
@@ -363,6 +377,14 @@ export function renderRobots(host: string): string {
     'Disallow: /gio-hang',
     'Disallow: /thanh-toan',
     'Disallow: /tai-khoan',
+    '',
+    '# AI Search Engines (citability: OAI-SearchBot, Claude-SearchBot, PerplexityBot, Googlebot)',
+    'User-agent: OAI-SearchBot',
+    'Allow: /',
+    'User-agent: Claude-SearchBot',
+    'Allow: /',
+    'User-agent: PerplexityBot',
+    'Allow: /',
     '',
     `Sitemap: ${SITE_URL}/sitemap-index.xml`,
     `Sitemap: ${SITE_URL}/sitemap-cam-nang.xml`,
