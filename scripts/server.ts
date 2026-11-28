@@ -63,83 +63,6 @@ export async function compressImageWithSharp(bytes: Uint8Array): Promise<Compres
   };
 }
 
-/**
- * Lồng ảnh sản phẩm VKINNO thật (cutout PNG tách nền trong public/images/cutouts/<SKU>.png)
- * lên nền cảnh AI 16:9 (1280×720) kèm bóng đổ tự nhiên, xuất JPEG/PNG để bước nén tiếp xử lý.
- */
-export async function compositeProductWithSharp(
-  sceneBytes: Uint8Array,
-  sku: string,
-  position: 'right' | 'left' = 'right',
-): Promise<Uint8Array | null> {
-  const safeSku = sku.replace(/[^a-zA-Z0-9_-]/g, '');
-  if (!safeSku) return null;
-  const distCutout = join(DIST_DIR, 'images', 'cutouts', `${safeSku}.png`);
-  const pubCutout = join(ROOT, 'public', 'images', 'cutouts', `${safeSku}.png`);
-  const cutoutPath = existsSync(distCutout) ? distCutout : existsSync(pubCutout) ? pubCutout : '';
-  if (!cutoutPath) return null;
-
-  const W = 1280;
-  const H = 720;
-  const bottleH = Math.round(H * 0.72);
-  const bottleRes = await sharp(readFileSync(cutoutPath))
-    .resize({ width: Math.round(W * 0.42), height: bottleH, fit: 'inside', withoutEnlargement: false })
-    .png()
-    .toBuffer({ resolveWithObject: true });
-
-  const bw = bottleRes.info.width;
-  const bh = bottleRes.info.height;
-  const cx = position === 'left' ? Math.round(W * 0.24) : Math.round(W * 0.76);
-  const left = Math.max(24, Math.min(W - bw - 24, cx - Math.round(bw / 2)));
-  const top = Math.max(20, H - bh - 44);
-
-  const shadowW = Math.max(80, Math.round(bw * 1.1));
-  const shadowH = Math.max(26, Math.round(bh * 0.1));
-  const shadowLeft = Math.max(0, left + Math.round((bw - shadowW) / 2));
-  const shadowTop = Math.min(H - shadowH, top + bh - Math.round(shadowH * 0.58));
-  const shadowSvg = Buffer.from(
-    `<svg width="${shadowW}" height="${shadowH}" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <radialGradient id="s" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="rgba(8,14,26,0.62)"/>
-          <stop offset="55%" stop-color="rgba(8,14,26,0.28)"/>
-          <stop offset="100%" stop-color="rgba(8,14,26,0)"/>
-        </radialGradient>
-      </defs>
-      <ellipse cx="${shadowW / 2}" cy="${shadowH / 2}" rx="${shadowW / 2}" ry="${shadowH / 2}" fill="url(#s)"/>
-    </svg>`,
-  );
-
-  // Ánh sáng nền nhẹ sau chai sản phẩm để tách bạch rõ nét khỏi bối cảnh tối
-  const glowW = Math.round(bw * 1.5);
-  const glowH = Math.round(bh * 1.15);
-  const glowLeft = Math.max(0, left + Math.round((bw - glowW) / 2));
-  const glowTop = Math.max(0, top + Math.round((bh - glowH) / 2));
-  const glowSvg = Buffer.from(
-    `<svg width="${Math.min(glowW, W)}" height="${Math.min(glowH, H)}" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <radialGradient id="g" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stop-color="rgba(255,255,255,0.28)"/>
-          <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
-        </radialGradient>
-      </defs>
-      <rect width="100%" height="100%" fill="url(#g)"/>
-    </svg>`,
-  );
-
-  const out = await sharp(Buffer.from(sceneBytes))
-    .rotate()
-    .resize(W, H, { fit: 'cover', position: 'centre' })
-    .composite([
-      { input: glowSvg, left: Math.min(glowLeft, W - 20), top: Math.min(glowTop, H - 20), blend: 'over' },
-      { input: shadowSvg, left: Math.min(shadowLeft, W - 20), top: shadowTop, blend: 'over' },
-      { input: bottleRes.data, left, top, blend: 'over' },
-    ])
-    .jpeg({ quality: 92 })
-    .toBuffer();
-  return new Uint8Array(out.buffer, out.byteOffset, out.byteLength);
-}
-
 /** Áp các migration chưa chạy vào SQLite (an toàn khi gọi lặp). */
 export async function migrateDatabase(db: D1Database): Promise<string[]> {
   await db.exec(
@@ -339,7 +262,6 @@ async function main(): Promise<void> {
     FILES: createDiskR2(FILES_DIR),
     ASSETS: createDiskAssets(DIST_DIR),
     COMPRESS_IMAGE: compressImageWithSharp,
-    COMPOSITE_PRODUCT: compositeProductWithSharp,
     ADMIN_SESSION_SECRET: loadSessionSecret(),
     SEPAY_WEBHOOK_API_KEY: process.env.SEPAY_WEBHOOK_API_KEY || undefined,
     PANCAKE_WEBHOOK_SECRET: process.env.PANCAKE_WEBHOOK_SECRET || undefined,

@@ -41,6 +41,10 @@ function relatedProducts(post: BlogPostRow) {
     .slice(0, 3);
 }
 
+function formatVnd(vnd: number): string {
+  return `${new Intl.NumberFormat('vi-VN').format(Math.round(vnd))} ₫`;
+}
+
 function extractBodyImages(html: string): string[] {
   return [...String(html ?? '').matchAll(/<img\b[^>]*\bsrc="([^"]+)"/gi)].map((m) => m[1]);
 }
@@ -178,6 +182,26 @@ export function renderPostBody(
 </aside>`
     : '';
 
+  const inlineProductsHtml = prods.length
+    ? `<section class="vk-inline-products" aria-label="Sản phẩm chính hãng gợi ý trong bài">
+  <p class="vk-inline-products__title">Sản phẩm VKINNO gợi ý trong bài</p>
+  <div class="vk-inline-products__list">
+  ${prods
+    .map(
+      (p) => `<a class="vk-inline-product" href="/san-pham/${esc(p.slug)}">
+    <img src="${esc(p.image_url)}" alt="${esc(p.name)}" width="60" height="60" loading="lazy" />
+    <span class="vk-inline-product__info">
+      <strong>${esc(p.name)}</strong>
+      <span class="vk-inline-product__price">${esc(formatVnd(p.price_vnd))}</span>
+    </span>
+    <span class="vk-inline-product__cta">Xem sản phẩm ${svg('arrow-right')}</span>
+  </a>`,
+    )
+    .join('')}
+  </div>
+</section>`
+    : '';
+
   const sourcesHtml = sources.length
     ? `<section class="vk-sources" aria-label="Nguồn tham khảo">
   <p class="vk-side-title">Nguồn tham khảo</p>
@@ -242,6 +266,7 @@ export function renderPostBody(
       <article class="vk-article">
         ${tocHtml ? `<div class="vk-toc-mobile">${tocHtml}</div>` : ''}
         ${html}
+        ${inlineProductsHtml}
         ${faqHtml}
         ${post.origin === 'ai' ? `<p class="vk-ai-note">${svg('info')} ${esc(AI_NOTE)}</p>` : ''}
         <div class="vk-post-share">

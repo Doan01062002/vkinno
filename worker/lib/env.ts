@@ -16,12 +16,6 @@ export interface Env {
   FILES: R2Bucket;
   /** Tuỳ chọn trên Node/VPS: nén & đổi kích thước ảnh khi tải lên để tiết kiệm dung lượng ổ đĩa. */
   COMPRESS_IMAGE?: (bytes: Uint8Array, mimeType: string) => Promise<CompressedImage | null>;
-  /** Tuỳ chọn trên Node/VPS: lồng ảnh cắt nền sản phẩm VKINNO thật vào ảnh AI (1280×720 WebP). */
-  COMPOSITE_PRODUCT?: (
-    sceneBytes: Uint8Array,
-    sku: string,
-    position?: 'right' | 'left',
-  ) => Promise<Uint8Array | null>;
   ADMIN_PASSWORD?: string;
   ADMIN_SESSION_SECRET?: string;
   SEPAY_WEBHOOK_API_KEY?: string;

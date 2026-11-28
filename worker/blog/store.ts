@@ -95,13 +95,13 @@ export interface BlogSettings {
 export const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
 export const DEFAULT_IMAGE_MODEL = '@cf/black-forest-labs/flux-2-klein-4b';
 export const DEFAULT_IMAGE_STYLE =
-  'Ảnh chụp thực tế sáng sủa, sạch sẽ trong gia đình/công trình Việt Nam, ánh sáng tự nhiên, bố cục 16:9 thoáng 1 bên để lồng sản phẩm VKINNO, không tự vẽ chữ hay logo giả.';
+  'Ảnh chụp thực tế sáng sủa, sạch sẽ trong gia đình/công trình Việt Nam, ánh sáng tự nhiên, bố cục 16:9 cân đối, không tự vẽ chữ hay logo giả.';
 export const DEFAULT_SEO_GUIDELINES = [
   '- Áp dụng chuẩn Google E-E-A-T (Who/How/Why): nêu rõ kinh nghiệm thực chiến tại công trình/xe/nhà ở Việt Nam, tỷ lệ pha, thời gian ủ (2–5 phút) và danh mục bề mặt an toàn/cấm dùng.',
   '- Chuẩn GEO / AI Search (30% đầu trang): mở bài 40–60 chữ trả lời trực diện ý định tìm kiếm + chèn ngay 1 khối Tóm tắt nhanh (<blockquote>) chứa thông số thực tế dễ trích dẫn; mỗi H2 có 1 câu chốt Answer-First 40–60 chữ.',
   '- Độ sâu chuyên đề 1.500–2.000 chữ với 5–7 thẻ H2 (có H2 dạng câu hỏi) + BẮT BUỘC có ít nhất 1 bảng so sánh (<table>) rõ tiêu chí (cách dân gian vs chuyên dụng, hoặc mức bám cặn – tỷ lệ pha – thời gian ủ) và quy trình từng bước (<ol>).',
   '- Từ khoá chính xuất hiện tự nhiên trong Tiêu đề H1, SEO Title, 100 chữ đầu, ít nhất 1 thẻ H2 và Alt ảnh; SEO Title ≤ 60 ký tự; Meta Description 140–160 ký tự có CTA riêng, không mở đầu lặp lại SEO Title.',
-  '- Đoạn văn ngắn 2–4 câu dễ đọc trên di động; kết bài có lịch bảo dưỡng định kỳ và CTA xem sản phẩm VKINNO tự nhiên.',
+  '- Chèn 2–3 link nội bộ (<a href="/san-pham/...">) với anchor text mô tả rõ tên/công dụng sản phẩm VKINNO trong phần giải pháp & kết bài; đoạn văn ngắn 2–4 câu dễ đọc trên di động.',
 ].join('\n');
 
 export async function readBlogSettings(db: D1Database): Promise<BlogSettings> {

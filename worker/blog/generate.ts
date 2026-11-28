@@ -36,7 +36,6 @@ const inlineImageSchema = z.object({
   prompt: z.string().trim().min(15).max(500),
   alt: z.string().trim().min(5).max(200),
   caption: z.string().trim().min(5).max(240),
-  with_product: z.boolean().optional().default(false),
 });
 
 const articleSchema = z.object({
@@ -95,7 +94,7 @@ Quy tắc bắt buộc (chuẩn SEO & GEO):
    - H2 #5: Sai lầm thường gặp & danh mục bề mặt TUYỆT ĐỐI KHÔNG DÙNG (lấy đúng từ DỮ KIỆN SẢN PHẨM).
    - H2 #6: Tần suất bảo dưỡng định kỳ & khi nào nên dùng sản phẩm VKINNO chuyên dụng + kết luận 2–3 câu.
 3. Nêu trung thực cả mẹo tự làm kèm giới hạn/rủi ro cụ thể (ví dụ hạt mài gây xước dăm, giấm không nhũ hóa được dầu gốc khói xe...).
-4. Nhắc sản phẩm VKINNO 1–2 lần, tự nhiên, ở phần phù hợp, bằng link <a href="/san-pham/..."> lấy ĐÚNG đường dẫn trong DỮ KIỆN SẢN PHẨM. Thông tin sản phẩm CHỈ lấy từ DỮ KIỆN SẢN PHẨM, viết khách quan ("theo hướng dẫn của nhà sản xuất", "khi pha đúng tỷ lệ").
+4. Nhắc và chèn 2–3 link sản phẩm nội bộ (<a href="/san-pham/...">) lấy ĐÚNG đường dẫn trong DỮ KIỆN SẢN PHẨM một cách tự nhiên ở các đoạn phù hợp (trong giải pháp, bảng so sánh, quy trình hoặc phần gợi ý sản phẩm cuối bài), dùng anchor text mô tả rõ tên/công dụng sản phẩm thay vì "tại đây". Thông tin sản phẩm CHỈ lấy từ DỮ KIỆN SẢN PHẨM, viết khách quan ("theo hướng dẫn của nhà sản xuất", "khi pha đúng tỷ lệ").
 5. KHÔNG bịa số liệu, nghiên cứu, chứng nhận, tên chuyên gia hay trích dẫn. Tuyệt đối KHÔNG viết các từ: "số 1", "100%", "99,9%", "tốt nhất", "hiệu quả nhất", "rẻ nhất", "chữa khỏi", "diệt sạch", "vĩnh viễn", "thần kỳ" ngay cả trong câu phủ định (ví dụ không viết "hỏng vĩnh viễn" hay "sạch 100%", hãy viết "hư hỏng khó phục hồi", "làm sạch tối ưu"). Không hạ thấp thương hiệu khác. Không chèn link ra website ngoài.
 6. Văn phong: xưng "bạn", câu ngắn 15–20 chữ, đoạn văn 2–4 câu rõ ý; tránh tuyệt đối văn mẫu sáo rỗng ("trong thế giới hiện đại", "hãy cùng khám phá", "không thể phủ nhận", "hành trình").
 7. content_html CHỈ dùng thẻ: p, h2, h3, ul, ol, li, strong, em, a, table, thead, tbody, tr, th, td, blockquote. Không dùng h1, br, img, class, style. KHÔNG đưa FAQ vào content_html (ảnh minh hoạ sẽ được hệ thống sinh tự động từ image_prompt và inline_images rồi tự động chèn đúng vị trí H2).
@@ -111,10 +110,10 @@ Trả về DUY NHẤT một đối tượng JSON với các khoá:
  "content_html": "<p>...</p><blockquote>...</blockquote><h2>...</h2>...",
  "faq": [{"q": "câu hỏi người dùng hay hỏi", "a": "trả lời rõ 2–3 câu"}] (4–5 câu),
  "image_alt": "mô tả ảnh bìa có từ khoá ≤ 120 ký tự",
- "image_prompt": "Detailed English prompt (45-80 words) for a wide 16:9 photorealistic editorial scene showing the clean surface/environment in Vietnam with open clear space on the right third of the counter/hood/table for real product compositing, natural daylight, NO bottles, NO containers, NO text/watermarks/logos.",
+ "image_prompt": "Detailed English prompt (45-80 words) for a balanced wide 16:9 photorealistic editorial photograph illustrating the subject matter in a bright modern Vietnamese home/facility, natural daylight, crisp composition, NO bottles, NO containers, NO text/watermarks/logos.",
  "inline_images": [
-   {"after_h2": 1, "with_product": false, "alt": "mô tả ảnh #1 có từ khoá", "caption": "Chú thích tiếng Việt 8–16 từ cho ảnh cận cảnh vấn đề trước khi xử lý", "prompt": "Wide 16:9 realistic close-up editorial photograph illustrating the real problem/dirty surface condition described in the article, natural daylight, NO text, NO logos, NO bottles."},
-   {"after_h2": 4, "with_product": true, "alt": "mô tả ảnh #2 có từ khoá + sản phẩm", "caption": "Chú thích tiếng Việt 8–16 từ cho ảnh thao tác/kết quả với dung dịch VKINNO", "prompt": "Wide 16:9 realistic editorial photograph of a clean sparkling surface with microfiber cloth and open space on the left third countertop for product placement, natural daylight, NO bottles, NO text, NO logos."}
+   {"after_h2": 1, "alt": "mô tả ảnh #1 có từ khoá", "caption": "Chú thích tiếng Việt 8–16 từ cho ảnh cận cảnh vấn đề trước khi xử lý", "prompt": "Wide 16:9 realistic close-up editorial photograph illustrating the real problem/dirty surface condition described in the article, natural daylight, NO text, NO logos, NO bottles."},
+   {"after_h2": 4, "alt": "mô tả ảnh #2 có từ khoá + kết quả", "caption": "Chú thích tiếng Việt 8–16 từ cho ảnh thao tác vệ sinh hoặc bề mặt sáng sạch sau xử lý", "prompt": "Wide 16:9 realistic editorial photograph showing proper manual cleaning care with clean microfiber cloth or the sparkling clean finished surface, bright natural daylight, NO bottles, NO text, NO logos."}
  ],
  "related_skus": ["SKU trong DỮ KIỆN SẢN PHẨM"]}`;
 
@@ -177,14 +176,12 @@ async function logRun(
     .run();
 }
 
-/** Sinh ảnh bìa AI (Cloudflare Workers AI hoặc Gemini Image), tuỳ chọn lồng sản phẩm VKINNO thật, nén WebP và lưu vào kho FILES. */
+/** Sinh ảnh minh hoạ AI (Cloudflare Workers AI hoặc Gemini Image), nén WebP và lưu vào kho FILES. */
 export async function generateAndSaveBlogCover(opts: {
   env: Env;
   apiKey: string;
   model: string;
   prompt: string;
-  productSku?: string;
-  position?: 'right' | 'left';
 }): Promise<{ url: string; size: number; originalSize: number } | null> {
   if (!opts.env.FILES) return null;
   const cfFallback = '@cf/black-forest-labs/flux-1-schnell';
@@ -237,18 +234,6 @@ export async function generateAndSaveBlogCover(opts: {
   let outBytes = img.bytes;
   let outType: string = img.mimeType;
   let ext = img.mimeType === 'image/jpeg' ? 'jpg' : img.mimeType === 'image/webp' ? 'webp' : 'png';
-  if (opts.productSku && opts.env.COMPOSITE_PRODUCT) {
-    try {
-      const comp = await opts.env.COMPOSITE_PRODUCT(outBytes, opts.productSku, opts.position ?? 'right');
-      if (comp && comp.byteLength > 0) {
-        outBytes = new Uint8Array(comp);
-        outType = 'image/jpeg';
-        ext = 'jpg';
-      }
-    } catch (e) {
-      console.error('[blog] Lồng ảnh sản phẩm thất bại, dùng ảnh nền AI:', e);
-    }
-  }
   if (opts.env.COMPRESS_IMAGE) {
     try {
       const compressed = await opts.env.COMPRESS_IMAGE(outBytes, outType);
@@ -267,7 +252,7 @@ export async function generateAndSaveBlogCover(opts: {
 }
 
 /** Làm sạch mô tả cảnh cho AI sinh ảnh: bỏ tên thương hiệu/chữ để mô hình không vẽ nhầm chữ lên tường/vật thể. */
-function cleanScenePrompt(prompt: string, style: string, withSurface = false): string {
+function cleanScenePrompt(prompt: string, style: string): string {
   const stripBrands = (s: string) =>
     s
       .replace(/\b(vkinno|bossman|visionx\s*clean|visionx|solar\s*shield|clearway\s*glasspro|clearway)\b/gi, '')
@@ -276,11 +261,8 @@ function cleanScenePrompt(prompt: string, style: string, withSurface = false): s
   const base = stripBrands(prompt);
   const st = stripBrands(style);
   const parts = [base];
-  if (withSurface) {
-    parts.push('Composition: include a clean flat countertop, vanity ledge, table or hood horizontally across the lower quarter of the frame with open clear space on the side for standing product display');
-  }
   if (st) parts.push(`Visual photography style: ${st}`);
-  parts.push('Strict constraint: photorealistic clean surface, absolutely zero painted text, zero words, zero letters, zero brand logos, zero watermarks, zero extra spray bottles.');
+  parts.push('Strict constraint: balanced photorealistic 16:9 editorial photograph, absolutely zero painted text, zero words, zero letters, zero brand logos, zero watermarks, zero spray bottles or fake labels.');
   return parts.join('. ');
 }
 
@@ -499,60 +481,59 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
     }
   }
   const topicSkus = parseJsonArray<string>(topic.related_skus_json);
-  const skus = [...new Set([...article.related_skus, ...topicSkus])].filter((s) => VALID_SKUS.has(s)).slice(0, 3);
+  const linkedSkus = [...content.matchAll(/href="\/san-pham\/([^"#?]+)"/g)]
+    .map((m) => products.find((p) => p.slug === m[1])?.sku)
+    .filter((s): s is string => Boolean(s));
+  const skus = [...new Set([...article.related_skus, ...topicSkus, ...linkedSkus])]
+    .filter((s) => VALID_SKUS.has(s))
+    .slice(0, 3);
   const cover = products.find((p) => p.sku === skus[0]) ?? products[0];
   let imageUrl = cover.image_url;
   let finalContent = content;
   if (settings.imageEnabled && env.FILES) {
     const baseImgPrompt =
       article.image_prompt ||
-      `Wide 16:9 photorealistic editorial photograph illustrating "${primaryKw}" (${title}) in a clean modern Vietnamese home/facility, open empty surface space on the right third for product display, no bottles, no text.`;
-    const fullImgPrompt = cleanScenePrompt(baseImgPrompt, settings.imageStyle, true);
+      `Wide 16:9 photorealistic editorial photograph illustrating "${primaryKw}" (${title}) in a clean bright modern Vietnamese home/facility, balanced natural daylight, no spray bottles, no text.`;
+    const fullImgPrompt = cleanScenePrompt(baseImgPrompt, settings.imageStyle);
     try {
       const saved = await generateAndSaveBlogCover({
         env,
         apiKey: gemini.key,
         model: settings.imageModel,
         prompt: fullImgPrompt,
-        productSku: cover.sku,
-        position: 'right',
       });
       if (saved) imageUrl = saved.url;
     } catch (e) {
       console.error('[blog] Tạo ảnh bìa AI thất bại, dùng ảnh sản phẩm mặc định:', e);
     }
 
-    // Sinh thêm tối đa 2 ảnh minh hoạ đặt xen kẽ trong bài (ảnh tình huống + ảnh thao tác kèm sản phẩm VKINNO thật)
+    // Sinh thêm tối đa 2 ảnh minh hoạ đặt xen kẽ trong bài (ảnh tình huống trước xử lý + ảnh thao tác/bề mặt sạch)
     const inlineSpecs = article.inline_images?.length
       ? article.inline_images.slice(0, 2)
       : [
           {
             after_h2: 1,
-            with_product: false,
             alt: `Hiện tượng thực tế cần xử lý ${primaryKw}`,
             caption: `Dấu hiệu bề mặt cần xử lý ${primaryKw} trước khi vệ sinh`,
             prompt: `Wide 16:9 photorealistic closeup editorial photo showing the dirty or stained surface needing "${primaryKw}", natural daylight, no bottles, no text, no watermarks.`,
           },
           {
             after_h2: 4,
-            with_product: true,
-            alt: `Quy trình xử lý ${primaryKw} với ${cover.name}`,
-            caption: `Thao tác làm sạch đúng chuẩn kết hợp cùng ${cover.name}`,
-            prompt: `Wide 16:9 photorealistic photo of a sparkling clean surface in Vietnam with microfiber cloth and open counter space on the left third, bright natural daylight, no bottles, no text.`,
+            alt: `Bề mặt sáng sạch sau khi xử lý ${primaryKw}`,
+            caption: `Bề mặt sáng sạch và bảo vệ lớp mạ sau khi vệ sinh đúng quy trình`,
+            prompt: `Wide 16:9 photorealistic photo of a sparkling clean surface in Vietnam with microfiber cloth and soft natural daylight, balanced composition, no bottles, no text.`,
           },
         ];
     const inserts: { afterH2: number; figureHtml: string }[] = [];
     for (let i = 0; i < inlineSpecs.length; i++) {
       const spec = inlineSpecs[i];
-      const prompt = cleanScenePrompt(spec.prompt, settings.imageStyle, spec.with_product);
+      const prompt = cleanScenePrompt(spec.prompt, settings.imageStyle);
       try {
         const savedInline = await generateAndSaveBlogCover({
           env,
           apiKey: gemini.key,
           model: settings.imageModel,
           prompt,
-          productSku: spec.with_product ? cover.sku : undefined,
-          position: i % 2 === 0 ? 'left' : 'right',
         });
         if (savedInline) {
           inserts.push({

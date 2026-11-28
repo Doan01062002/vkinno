@@ -252,7 +252,7 @@ export function BlogPostEdit() {
                   value={form.content_html}
                   onChange={(e) => set('content_html', e.target.value)}
                 />
-                <p className="mt-1.5 text-xs text-muted">Thẻ cho phép: p, h2, h3, ul, ol, li, strong, em, a, table, blockquote. Thẻ khác tự bị lọc khi lưu.</p>
+                <p className="mt-1.5 text-xs text-muted">Thẻ cho phép: p, h2, h3, ul, ol, li, strong, em, a, table, blockquote, figure, figcaption, img (nguồn nội bộ).</p>
               </div>
             ) : (
               <div

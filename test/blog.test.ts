@@ -496,14 +496,9 @@ describe('khoá Gemini nhập trong admin', () => {
 
 describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
   const TEST_KEY = 'AIzaTestSeoImageKey1234567890';
-  it('lưu quy chuẩn SEO tuỳ biến, sinh ảnh bìa + 2 ảnh trong bài lồng sản phẩm nén WebP và tạo lại ảnh bìa', async () => {
-    const compositedSkus: string[] = [];
+  it('lưu quy chuẩn SEO tuỳ biến, sinh ảnh bìa + 2 ảnh trong bài nén WebP, hiển thị link sản phẩm nội bộ và tạo lại ảnh bìa', async () => {
     const env = await blogEnv({
       GEMINI_API_KEY: TEST_KEY,
-      COMPOSITE_PRODUCT: async (sceneBytes, sku) => {
-        compositedSkus.push(sku);
-        return sceneBytes;
-      },
       COMPRESS_IMAGE: async () => ({
         bytes: new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 1, 2, 3]),
         type: 'image/webp',
@@ -559,8 +554,8 @@ describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
 
     const post = await env.DB.prepare('SELECT * FROM blog_posts WHERE id = ?').bind(gen.post_id).first<any>();
     expect(post!.image_url).toMatch(/^\/files\/products\/blog-[0-9a-f-]{36}\.webp$/);
-    // Phải lồng sản phẩm VK-VISIONX-CLEAN-500ML ít nhất ở ảnh bìa và ảnh quy trình
-    expect(compositedSkus).toContain('VK-VISIONX-CLEAN-500ML');
+    // Đảm bảo có link nội bộ sản phẩm trong bài viết + thẻ sản phẩm nội bộ khi render trang
+    expect(String(post!.content_html)).toContain(`/san-pham/${PRODUCT.slug}`);
     const inlineFigs = [...String(post!.content_html).matchAll(/<figure><img src="(\/files\/products\/blog-[0-9a-f-]{36}\.webp)"/g)];
     expect(inlineFigs).toHaveLength(2);
     // JSON-LD BlogPosting chứa cả ảnh bìa lẫn 2 ảnh trong bài + speakable GEO
@@ -568,7 +563,13 @@ describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
     expect((schemas[0].image as string[]).length).toBe(3);
     expect(schemas[0].speakable).toBeDefined();
 
-    // Tạo lại ảnh bìa AI trực tiếp từ API sửa bài (cũng lồng sản phẩm liên quan)
+    // Kiểm tra trang xem trước hiển thị khối link sản phẩm nội bộ ngay trong bài viết
+    await api(env, `/blog/posts/${gen.post_id}/status`, { method: 'POST', body: JSON.stringify({ status: 'published' }) }, admin);
+    const pubHtml = await (await get(env, `/cam-nang/${post!.slug}`)).text();
+    expect(pubHtml).toContain('class="vk-inline-products"');
+    expect(pubHtml).toContain(`href="/san-pham/${PRODUCT.slug}"`);
+
+    // Tạo lại ảnh bìa AI trực tiếp từ API sửa bài
     const regen = await api(env, `/blog/posts/${gen.post_id}/generate-image`, { method: 'POST', body: '{}' }, admin);
     expect(regen.status).toBe(200);
     const regenData = (await regen.json()) as { data: { image_url: string } };
