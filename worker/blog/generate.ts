@@ -267,7 +267,7 @@ export async function generateAndSaveBlogCover(opts: {
 }
 
 /** Làm sạch mô tả cảnh cho AI sinh ảnh: bỏ tên thương hiệu/chữ để mô hình không vẽ nhầm chữ lên tường/vật thể. */
-function cleanScenePrompt(prompt: string, style: string): string {
+function cleanScenePrompt(prompt: string, style: string, withSurface = false): string {
   const stripBrands = (s: string) =>
     s
       .replace(/\b(vkinno|bossman|visionx\s*clean|visionx|solar\s*shield|clearway\s*glasspro|clearway)\b/gi, '')
@@ -276,6 +276,9 @@ function cleanScenePrompt(prompt: string, style: string): string {
   const base = stripBrands(prompt);
   const st = stripBrands(style);
   const parts = [base];
+  if (withSurface) {
+    parts.push('Composition: include a clean flat countertop, vanity ledge, table or hood horizontally across the lower quarter of the frame with open clear space on the side for standing product display');
+  }
   if (st) parts.push(`Visual photography style: ${st}`);
   parts.push('Strict constraint: photorealistic clean surface, absolutely zero painted text, zero words, zero letters, zero brand logos, zero watermarks, zero extra spray bottles.');
   return parts.join('. ');
@@ -504,7 +507,7 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
     const baseImgPrompt =
       article.image_prompt ||
       `Wide 16:9 photorealistic editorial photograph illustrating "${primaryKw}" (${title}) in a clean modern Vietnamese home/facility, open empty surface space on the right third for product display, no bottles, no text.`;
-    const fullImgPrompt = cleanScenePrompt(baseImgPrompt, settings.imageStyle);
+    const fullImgPrompt = cleanScenePrompt(baseImgPrompt, settings.imageStyle, true);
     try {
       const saved = await generateAndSaveBlogCover({
         env,
@@ -541,7 +544,7 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
     const inserts: { afterH2: number; figureHtml: string }[] = [];
     for (let i = 0; i < inlineSpecs.length; i++) {
       const spec = inlineSpecs[i];
-      const prompt = cleanScenePrompt(spec.prompt, settings.imageStyle);
+      const prompt = cleanScenePrompt(spec.prompt, settings.imageStyle, spec.with_product);
       try {
         const savedInline = await generateAndSaveBlogCover({
           env,

@@ -404,7 +404,7 @@ route(
     if (!env.FILES) throw new ApiError(503, 'STORAGE_DISABLED', 'Chưa bật kho lưu trữ ảnh trên máy chủ.');
     const subject = row.primary_keyword ? `${row.primary_keyword} (${row.title})` : row.title;
     const relatedSkus = parseJsonArray<string>(row.related_skus_json);
-    const prompt = `Wide 16:9 photorealistic editorial scene illustrating "${subject}" in a clean bright modern Vietnamese home or garage, natural daylight, clear open surface space on the right third for product display, no bottles, no watermarks, no text. ${settings.imageStyle || DEFAULT_IMAGE_STYLE}`;
+    const prompt = `Wide 16:9 photorealistic editorial scene illustrating "${subject}" in a clean bright modern Vietnamese home or garage, featuring a flat countertop or vanity shelf across the lower quarter with clear open surface space on the right third for standing product placement, natural daylight, absolutely zero bottles, zero text, zero brand names.`;
     const saved = await generateAndSaveBlogCover({
       env,
       apiKey: gemini?.key ?? '',
