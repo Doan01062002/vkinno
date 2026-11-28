@@ -5,11 +5,11 @@ import { products } from '../../src/data/products';
 import { ApiError, ok, parseBody, parseQuery } from '../lib/http';
 import { auditStmt } from '../admin/audit';
 import { route } from '../admin/router';
-import { MANUAL_RUNS_PER_DAY, runBlogGeneration, vnToday } from './generate';
+import { MANUAL_RUNS_PER_DAY, generateAndSaveBlogCover, runBlogGeneration, vnToday } from './generate';
 import { countWords, sanitizeArticleHtml, slugify } from './html';
 import { GEMINI_KEY_RE, GEMINI_KEY_SETTING, encryptGeminiKey, getGeminiKey, last4 } from './gemini-key';
 import { checkQuality } from './quality';
-import { parseJsonArray, readBlogSettings, type BlogPostRow, type FaqItem } from './store';
+import { DEFAULT_IMAGE_MODEL, DEFAULT_IMAGE_STYLE, DEFAULT_SEO_GUIDELINES, parseJsonArray, readBlogSettings, type BlogPostRow, type FaqItem } from './store';
 
 const ADMIN = { role: 'ADMIN' as const };
 const STATUSES = ['draft', 'review', 'published', 'archived'] as const;
@@ -29,13 +29,14 @@ async function loadPost(db: D1Database, id: number): Promise<BlogPostRow> {
   return row;
 }
 
-function qualityOf(row: Pick<BlogPostRow, 'title' | 'seo_title' | 'meta_description' | 'summary' | 'content_html' | 'faq_json'>) {
+function qualityOf(row: Pick<BlogPostRow, 'title' | 'seo_title' | 'meta_description' | 'summary' | 'content_html' | 'primary_keyword' | 'faq_json'>) {
   return checkQuality({
     title: row.title,
     seo_title: row.seo_title,
     meta_description: row.meta_description,
     summary: row.summary,
     content_html: row.content_html,
+    primary_keyword: row.primary_keyword,
     faq: parseJsonArray<FaqItem>(row.faq_json),
   });
 }
@@ -325,6 +326,12 @@ route(
       auto_publish: settings.autoPublish,
       model: settings.model,
       author: settings.author,
+      image_enabled: settings.imageEnabled,
+      image_model: settings.imageModel,
+      image_style: settings.imageStyle,
+      seo_guidelines: settings.seoGuidelines,
+      default_seo_guidelines: DEFAULT_SEO_GUIDELINES,
+      default_image_style: DEFAULT_IMAGE_STYLE,
       has_api_key: Boolean(gemini),
       key_source: gemini?.source ?? null,
       key_last4: gemini ? last4(gemini.key) : null,
@@ -337,14 +344,16 @@ route(
   ADMIN,
 );
 
+const MODEL_RE = /^[a-z0-9][a-z0-9.\-]{1,63}$/;
 const settingsInput = z.object({
   enabled: z.boolean(),
   auto_publish: z.boolean(),
-  model: z
-    .string()
-    .trim()
-    .regex(/^[a-z0-9][a-z0-9.\-]{1,63}$/, 'Tên model không hợp lệ (vd. gemini-3.8-flash).'),
+  model: z.string().trim().regex(MODEL_RE, 'Tên model không hợp lệ (vd. gemini-3.8-flash).'),
   author: z.string().trim().min(2).max(120),
+  image_enabled: z.boolean().optional().default(true),
+  image_model: z.string().trim().regex(MODEL_RE, 'Tên model ảnh không hợp lệ (vd. gemini-3.1-flash-image).').optional().default(DEFAULT_IMAGE_MODEL),
+  image_style: z.string().trim().max(500).optional().default(DEFAULT_IMAGE_STYLE),
+  seo_guidelines: z.string().trim().max(4000).optional().default(DEFAULT_SEO_GUIDELINES),
 });
 
 route(
@@ -359,9 +368,47 @@ route(
       upsert('blog.auto_publish', s.auto_publish ? '1' : '0'),
       upsert('blog.model', s.model),
       upsert('blog.author', s.author),
-      auditStmt(env.DB, user.id, 'blog.settings', 'app_settings', 'blog', s),
+      upsert('blog.image_enabled', s.image_enabled ? '1' : '0'),
+      upsert('blog.image_model', s.image_model),
+      upsert('blog.image_style', s.image_style),
+      upsert('blog.seo_guidelines', s.seo_guidelines),
+      auditStmt(env.DB, user.id, 'blog.settings', 'app_settings', 'blog', {
+        enabled: s.enabled,
+        auto_publish: s.auto_publish,
+        model: s.model,
+        image_enabled: s.image_enabled,
+        image_model: s.image_model,
+      }),
     ]);
     return ok(s);
+  },
+  ADMIN,
+);
+
+route(
+  'POST',
+  '/blog/posts/:id/generate-image',
+  async ({ env, params, user }) => {
+    const id = postId(params);
+    const row = await loadPost(env.DB, id);
+    const gemini = await getGeminiKey(env);
+    if (!gemini) throw new ApiError(503, 'NO_API_KEY', 'Chưa có khoá Gemini — nhập ở Quản trị → Bài viết → Tự viết bằng AI.');
+    if (!env.FILES) throw new ApiError(503, 'STORAGE_DISABLED', 'Chưa bật kho lưu trữ ảnh trên máy chủ.');
+    const settings = await readBlogSettings(env.DB);
+    const subject = row.primary_keyword ? `${row.primary_keyword} (${row.title})` : row.title;
+    const prompt = `Photorealistic 16:9 editorial hero photograph illustrating "${subject}" for a Vietnamese technical cleaning blog. ${settings.imageStyle || DEFAULT_IMAGE_STYLE} No text, no watermarks, no fake brand logos.`;
+    const saved = await generateAndSaveBlogCover({
+      env,
+      apiKey: gemini.key,
+      model: settings.imageModel,
+      prompt,
+    });
+    if (!saved) throw new ApiError(502, 'IMAGE_FAILED', 'Không tạo được ảnh từ Gemini.');
+    await env.DB.batch([
+      env.DB.prepare("UPDATE blog_posts SET image_url = ?, updated_at = datetime('now') WHERE id = ?").bind(saved.url, id),
+      auditStmt(env.DB, user.id, 'blog.post.generate_image', 'blog_posts', id, { url: saved.url, size: saved.size }),
+    ]);
+    return ok({ image_url: saved.url, size: saved.size, original_size: saved.originalSize });
   },
   ADMIN,
 );

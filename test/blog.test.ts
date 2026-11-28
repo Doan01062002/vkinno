@@ -238,6 +238,7 @@ describe('trang công khai cẩm nang', () => {
 describe('tự viết bài bằng Gemini', () => {
   it('cron: lấy chủ đề ưu tiên nhất, lưu "chờ duyệt", bỏ link ngoài và script, báo Telegram', async () => {
     const env = await blogEnv({ GEMINI_API_KEY: 'khoa-test', TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: 'c' });
+    await env.DB.prepare("INSERT INTO app_settings (key, value) VALUES ('blog.image_enabled', '0')").run();
     const { telegram, gemini } = stubFetch(() => geminiOk(article()));
     const r = await runBlogDaily(env);
     expect(r.status).toBe('ok');
@@ -287,6 +288,7 @@ describe('tự viết bài bằng Gemini', () => {
 
   it('API từ chối thinkingConfig thì gửi lại không có trường đó', async () => {
     const env = await blogEnv({ GEMINI_API_KEY: 'k' });
+    await env.DB.prepare("INSERT INTO app_settings (key, value) VALUES ('blog.image_enabled', '0')").run();
     const { gemini } = stubFetch((body) =>
       (body.generationConfig as Record<string, unknown>).thinkingConfig
         ? new Response(JSON.stringify({ error: { message: 'Unknown name "thinkingConfig"' } }), { status: 400 })
@@ -489,5 +491,88 @@ describe('khoá Gemini nhập trong admin', () => {
     vi.stubGlobal('fetch', async () => new Response('{"models":[]}'));
     const good = await api(env, '/blog/gemini-key/test', { method: 'POST', body: '{}' }, admin);
     expect(((await good.json()) as { data: { ok: boolean; message: string } }).data).toMatchObject({ ok: true, message: 'Khoá …WXYZ hoạt động.' });
+  });
+});
+
+describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
+  const TEST_KEY = 'AIzaTestSeoImageKey1234567890';
+  it('lưu quy chuẩn SEO tuỳ biến, sinh ảnh bìa AI nén WebP và tạo lại ảnh cho bài viết', async () => {
+    const env = await blogEnv({
+      GEMINI_API_KEY: TEST_KEY,
+      COMPRESS_IMAGE: async () => ({
+        bytes: new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 1, 2, 3]),
+        type: 'image/webp',
+        ext: 'webp',
+      }),
+    });
+    const admin = await createUser(env.DB, 'ADMIN');
+
+    const saveSet = await api(
+      env,
+      '/blog/settings',
+      {
+        method: 'PUT',
+        body: JSON.stringify({
+          enabled: true,
+          auto_publish: false,
+          model: 'gemini-3.8-flash',
+          author: 'Kỹ thuật VKINNO',
+          image_enabled: true,
+          image_model: 'gemini-3.1-flash-image',
+          image_style: 'Ánh sáng tự nhiên, sạch sẽ',
+          seo_guidelines: 'Luôn có bảng so sánh và CTA cuối bài.',
+        }),
+      },
+      admin,
+    );
+    expect(saveSet.status).toBe(200);
+
+    const pngB64 = Buffer.from(new Uint8Array(64).fill(7)).toString('base64');
+    const calls: unknown[] = [];
+    vi.stubGlobal('fetch', async (_url: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      calls.push(body);
+      const genCfg = body.generationConfig as { responseModalities?: string[] } | undefined;
+      if (genCfg?.responseModalities?.includes('IMAGE')) {
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: pngB64 } }] }, finishReason: 'STOP' }],
+            modelVersion: 'gemini-3.1-flash-image',
+          }),
+          { headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return geminiOk(article({ image_prompt: 'Clean car windshield in Vietnam morning light' }));
+    });
+
+    const gen = await runBlogGeneration(env, 'manual');
+    expect(gen.status).toBe('ok');
+    expect(calls.length).toBe(2);
+    const textReq = calls[0] as { systemInstruction: { parts: { text: string }[] } };
+    expect(textReq.systemInstruction.parts[0].text).toContain('Luôn có bảng so sánh và CTA cuối bài.');
+
+    const post = await env.DB.prepare('SELECT image_url FROM blog_posts WHERE id = ?').bind(gen.post_id).first<{ image_url: string }>();
+    expect(post!.image_url).toMatch(/^\/files\/products\/blog-[0-9a-f-]{36}\.webp$/);
+
+    // Tạo lại ảnh bìa AI trực tiếp từ API sửa bài
+    const regen = await api(env, `/blog/posts/${gen.post_id}/generate-image`, { method: 'POST', body: '{}' }, admin);
+    expect(regen.status).toBe(200);
+    const regenData = (await regen.json()) as { data: { image_url: string } };
+    expect(regenData.data.image_url).toMatch(/^\/files\/products\/blog-[0-9a-f-]{36}\.webp$/);
+    expect(regenData.data.image_url).not.toBe(post!.image_url);
+  });
+
+  it('checkQuality cảnh báo từ khoá thiếu ở mở bài/H2, meta lặp tiêu đề và stripInvisibleChars lọc ký tự ẩn', async () => {
+    const { stripInvisibleChars } = await import('../worker/blog/quality');
+    expect(stripInvisibleChars('abc\u200Bdef\uFEFF')).toBe('abcdef');
+
+    const a = article({
+      seo_title: 'Tẩy màng dầu kính lái',
+      meta_description: 'Tẩy màng dầu kính lái là hướng dẫn chi tiết cách xử lý tại nhà nhanh chóng và an toàn cho mọi dòng xe hiện nay.',
+    });
+    const rep = checkQuality({ ...a, primary_keyword: 'tẩy màng dầu kính lái ô tô' });
+    expect(rep.warnings.some((w) => w.includes('100 chữ đầu'))).toBe(true);
+    expect(rep.warnings.some((w) => w.includes('thẻ H2'))).toBe(true);
+    expect(rep.warnings.some((w) => w.includes('lặp lại SEO title'))).toBe(true);
   });
 });

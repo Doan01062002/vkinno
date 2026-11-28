@@ -388,12 +388,30 @@ function AutoTab() {
   const toast = useToast();
   const navigate = useNavigate();
   const status = useQuery({ queryKey: STATUS_KEY, queryFn: () => apiFetch<BlogStatus>('/blog/status') });
-  const [form, setForm] = useState({ enabled: true, auto_publish: false, model: '', author: '' });
+  const [form, setForm] = useState({
+    enabled: true,
+    auto_publish: false,
+    model: '',
+    author: '',
+    image_enabled: true,
+    image_model: 'gemini-3.1-flash-image',
+    image_style: '',
+    seo_guidelines: '',
+  });
   const [confirmAuto, setConfirmAuto] = useState(false);
   useEffect(() => {
     if (status.data) {
       const s = status.data;
-      setForm({ enabled: s.enabled, auto_publish: s.auto_publish, model: s.model, author: s.author });
+      setForm({
+        enabled: s.enabled,
+        auto_publish: s.auto_publish,
+        model: s.model,
+        author: s.author,
+        image_enabled: s.image_enabled ?? true,
+        image_model: s.image_model ?? 'gemini-3.1-flash-image',
+        image_style: s.image_style ?? s.default_image_style ?? '',
+        seo_guidelines: s.seo_guidelines ?? s.default_seo_guidelines ?? '',
+      });
     }
   }, [status.data]);
   const save = useMutation({
@@ -483,6 +501,68 @@ function AutoTab() {
           <Field label="Tên tác giả hiển thị" htmlFor="ai-author" hint="Nên là người thật hoặc bộ phận có chuyên môn (E-E-A-T).">
             <input id="ai-author" className={inputClass} value={form.author} onChange={(e) => setForm({ ...form, author: e.target.value })} />
           </Field>
+          <div className="space-y-3 border-t border-line pt-3">
+            <label className="flex items-start gap-3 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={form.image_enabled}
+                onChange={(e) => setForm({ ...form, image_enabled: e.target.checked })}
+              />
+              <span>
+                <span className="font-medium text-fg">Tự tạo ảnh bìa AI (nén WebP lưu VPS)</span>
+                <span className="block text-xs text-muted">Sinh ảnh 16:9 theo chủ đề bài viết; nếu lỗi tự dùng ảnh sản phẩm.</span>
+              </span>
+            </label>
+            {form.image_enabled && (
+              <>
+                <Field
+                  label="Model tạo ảnh"
+                  htmlFor="ai-image-model"
+                  hint="Gợi ý: gemini-3.1-flash-image, gemini-3.1-flash-lite-image, gemini-3-pro-image hoặc gemini-2.5-flash-image."
+                >
+                  <input
+                    id="ai-image-model"
+                    className={inputClass}
+                    value={form.image_model}
+                    onChange={(e) => setForm({ ...form, image_model: e.target.value })}
+                  />
+                </Field>
+                <Field label="Phong cách ảnh bìa" htmlFor="ai-image-style">
+                  <input
+                    id="ai-image-style"
+                    className={inputClass}
+                    value={form.image_style}
+                    onChange={(e) => setForm({ ...form, image_style: e.target.value })}
+                  />
+                </Field>
+              </>
+            )}
+          </div>
+          <div className="space-y-1.5 border-t border-line pt-3">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="ai-seo-guidelines" className="text-sm font-medium text-fg">
+                Quy chuẩn viết bài &amp; SEO (tích hợp claude-seo)
+              </label>
+              {s.default_seo_guidelines && (
+                <button
+                  type="button"
+                  className="text-xs font-medium text-primary hover:underline"
+                  onClick={() => setForm({ ...form, seo_guidelines: s.default_seo_guidelines ?? '' })}
+                >
+                  Nạp mẫu chuẩn SEO
+                </button>
+              )}
+            </div>
+            <textarea
+              id="ai-seo-guidelines"
+              rows={5}
+              className={inputClass}
+              value={form.seo_guidelines}
+              onChange={(e) => setForm({ ...form, seo_guidelines: e.target.value })}
+            />
+            <p className="text-xs text-muted">Áp dụng chuẩn Google E-E-A-T, Answer-First (GEO), phân bổ từ khoá &amp; chống trùng meta.</p>
+          </div>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" loading={save.isPending}>
               Lưu cài đặt

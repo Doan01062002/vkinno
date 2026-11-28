@@ -37,7 +37,13 @@ export interface QualityInput {
   meta_description: string;
   summary: string;
   content_html: string;
+  primary_keyword?: string;
   faq: { q: string; a: string }[];
+}
+
+/** Loại bỏ ký tự ẩn Unicode (zero-width, bidi override, tag chars) theo chuẩn claude-seo content_humanize. */
+export function stripInvisibleChars(input: string): string {
+  return input.replace(/[\u200B-\u200D\u2060-\u2064\uFEFF\u202A-\u202E\u00AD]/g, '');
 }
 
 export interface QualityReport {
@@ -74,6 +80,27 @@ export function checkQuality(p: QualityInput, existingTitles: string[] = []): Qu
   if (p.seo_title.length > 65) warnings.push(`SEO title dài ${p.seo_title.length} ký tự (nên ≤ 60).`);
   if (p.meta_description.length < 110 || p.meta_description.length > 170) {
     warnings.push(`Meta description ${p.meta_description.length} ký tự (nên 140–160).`);
+  }
+  if (wordCount >= MIN_WORDS && wordCount < 1200) {
+    warnings.push(`Độ dài ${wordCount} chữ (nên ≥ 1.200–1.500 chữ để phủ sâu chủ đề SEO).`);
+  }
+  const kw = p.primary_keyword?.trim().toLowerCase();
+  if (kw) {
+    const plain = stripTags(p.content_html).toLowerCase();
+    const first100 = plain.split(/\s+/).slice(0, 100).join(' ');
+    if (!first100.includes(kw)) {
+      warnings.push(`Từ khoá chính "${p.primary_keyword}" chưa xuất hiện trong 100 chữ đầu.`);
+    }
+    const h2Text = [...p.content_html.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/gi)]
+      .map((m) => stripTags(m[1]).toLowerCase())
+      .join(' ');
+    if (!h2Text.includes(kw)) {
+      warnings.push(`Nên đưa từ khoá chính "${p.primary_keyword}" vào ít nhất 1 thẻ H2.`);
+    }
+  }
+  const normSeo = norm(p.seo_title);
+  if (normSeo && norm(p.meta_description).startsWith(normSeo)) {
+    warnings.push('Meta description đang lặp lại SEO title — nên viết khác đi để tăng tỷ lệ nhấp (CTR).');
   }
   const cliches = CLICHES.filter((w) => text.includes(w));
   if (cliches.length) warnings.push(`Văn mẫu sáo rỗng: ${cliches.map((w) => `"${w}"`).join(', ')}.`);

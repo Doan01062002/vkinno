@@ -69,6 +69,12 @@ export interface BlogStatus {
   auto_publish: boolean;
   model: string;
   author: string;
+  image_enabled?: boolean;
+  image_model?: string;
+  image_style?: string;
+  seo_guidelines?: string;
+  default_seo_guidelines?: string;
+  default_image_style?: string;
   has_api_key: boolean;
   key_source: 'admin' | 'env' | null;
   key_last4: string | null;

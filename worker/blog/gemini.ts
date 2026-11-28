@@ -18,8 +18,14 @@ export interface GeminiResult {
   modelVersion: string;
 }
 
+interface GeminiPart {
+  text?: string;
+  thought?: boolean;
+  inlineData?: { mimeType?: string; data?: string };
+}
+
 interface GeminiResponse {
-  candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] }; finishReason?: string }[];
+  candidates?: { content?: { parts?: GeminiPart[] }; finishReason?: string }[];
   promptFeedback?: { blockReason?: string };
   usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; thoughtsTokenCount?: number };
   modelVersion?: string;
@@ -118,4 +124,70 @@ export function extractJson(text: string): unknown {
     if (a !== -1 && b > a) return JSON.parse(t.slice(a, b + 1));
     throw new Error('Không đọc được JSON từ Gemini');
   }
+}
+
+export interface GeminiImageResult {
+  bytes: Uint8Array;
+  mimeType: 'image/png' | 'image/jpeg' | 'image/webp';
+  modelVersion: string;
+}
+
+function decodeBase64(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+/** Sinh ảnh từ Gemini Image model (ví dụ gemini-3.1-flash-image) theo chuẩn responseModalities: ["IMAGE"]. */
+export async function generateImage(opts: {
+  apiKey: string;
+  model: string;
+  prompt: string;
+  aspectRatio?: string;
+  timeoutMs?: number;
+}): Promise<GeminiImageResult> {
+  if (!MODEL_RE.test(opts.model)) throw new GeminiError(`Tên model ảnh không hợp lệ: ${opts.model}`, 400);
+  const timeout = opts.timeoutMs ?? 120_000;
+  const aspectRatio = opts.aspectRatio || '16:9';
+  const withSize = {
+    contents: [{ role: 'user', parts: [{ text: opts.prompt }] }],
+    generationConfig: {
+      responseModalities: ['IMAGE'],
+      imageConfig: { aspectRatio, imageSize: '1K' },
+    },
+  };
+  const fallbackBody = {
+    contents: [{ role: 'user', parts: [{ text: opts.prompt }] }],
+    generationConfig: {
+      responseModalities: ['IMAGE'],
+      imageConfig: { aspectRatio },
+    },
+  };
+
+  let res = await post(opts.apiKey, opts.model, withSize, timeout);
+  if (res.status === 400) {
+    const msg = await errorText(res);
+    if (/imageSize|imageConfig/i.test(msg)) {
+      res = await post(opts.apiKey, opts.model, fallbackBody, timeout);
+    } else {
+      throw new GeminiError(`Gemini từ chối tạo ảnh: ${msg}`, 400);
+    }
+  }
+  if (!res.ok) throw new GeminiError(`Gemini ảnh lỗi ${res.status}: ${await errorText(res)}`, res.status);
+  const data = (await res.json()) as GeminiResponse;
+  if (data.promptFeedback?.blockReason) {
+    throw new GeminiError(`Gemini chặn ảnh: ${data.promptFeedback.blockReason}`, 422);
+  }
+  const parts = data.candidates?.[0]?.content?.parts ?? [];
+  const img = parts.find((p) => p.inlineData?.data);
+  if (!img?.inlineData?.data) throw new GeminiError('Gemini không trả về dữ liệu ảnh', 502);
+  const rawType = (img.inlineData.mimeType || 'image/png').toLowerCase();
+  const mimeType: 'image/png' | 'image/jpeg' | 'image/webp' =
+    rawType === 'image/jpeg' || rawType === 'image/webp' ? rawType : 'image/png';
+  return {
+    bytes: decodeBase64(img.inlineData.data),
+    mimeType,
+    modelVersion: data.modelVersion ?? opts.model,
+  };
 }

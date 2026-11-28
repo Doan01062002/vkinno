@@ -5,10 +5,10 @@ import { products } from '../../src/data/products';
 import type { Env } from '../lib/env';
 import { ApiError } from '../lib/http';
 import { sendTelegramAlert } from '../lib/notify';
-import { extractJson, generateJson } from './gemini';
+import { extractJson, generateImage, generateJson } from './gemini';
 import { getGeminiKey } from './gemini-key';
 import { sanitizeArticleHtml, slugify } from './html';
-import { checkQuality, unwrapExternalLinks } from './quality';
+import { checkQuality, stripInvisibleChars, unwrapExternalLinks } from './quality';
 import { parseJsonArray, readBlogSettings } from './store';
 
 export const MANUAL_RUNS_PER_DAY = 3;
@@ -46,6 +46,7 @@ const articleSchema = z.object({
     .optional()
     .default([]),
   image_alt: z.string().trim().max(200).optional().default(''),
+  image_prompt: z.string().trim().max(600).optional().default(''),
   related_skus: z.array(z.string().trim()).max(6).optional().default([]),
 });
 
@@ -95,6 +96,7 @@ Trả về DUY NHẤT một đối tượng JSON với các khoá:
  "content_html": "<p>...</p><h2>...</h2>...",
  "faq": [{"q": "câu hỏi người dùng hay hỏi", "a": "trả lời 1–3 câu"}] (4–5 câu),
  "image_alt": "mô tả ảnh minh hoạ có từ khoá ≤ 120 ký tự",
+ "image_prompt": "Detailed English prompt (40-80 words) for a photorealistic 16:9 editorial hero photo showing the real cleaning scene/surface in Vietnam, natural daylight, clean composition, NO text/watermarks/logos.",
  "related_skus": ["SKU trong DỮ KIỆN SẢN PHẨM"]}`;
 
 export function buildPrompt(topic: TopicRow, existing: { title: string; slug: string }[]): string {
@@ -156,6 +158,35 @@ async function logRun(
     .run();
 }
 
+/** Sinh ảnh bìa AI, tự nén WebP nếu máy chủ hỗ trợ (sharp), rồi lưu vào kho FILES. */
+export async function generateAndSaveBlogCover(opts: {
+  env: Env;
+  apiKey: string;
+  model: string;
+  prompt: string;
+}): Promise<{ url: string; size: number; originalSize: number } | null> {
+  if (!opts.env.FILES) return null;
+  const img = await generateImage({ apiKey: opts.apiKey, model: opts.model, prompt: opts.prompt, aspectRatio: '16:9' });
+  let outBytes = img.bytes;
+  let outType: string = img.mimeType;
+  let ext = img.mimeType === 'image/jpeg' ? 'jpg' : img.mimeType === 'image/webp' ? 'webp' : 'png';
+  if (opts.env.COMPRESS_IMAGE) {
+    try {
+      const compressed = await opts.env.COMPRESS_IMAGE(img.bytes, img.mimeType);
+      if (compressed && compressed.bytes.byteLength > 0 && compressed.bytes.byteLength < outBytes.byteLength) {
+        outBytes = new Uint8Array(compressed.bytes);
+        outType = compressed.type;
+        ext = compressed.ext;
+      }
+    } catch (e) {
+      console.error('[blog] Nén ảnh AI thất bại, giữ bản gốc:', e);
+    }
+  }
+  const key = `products/blog-${crypto.randomUUID()}.${ext}`;
+  await opts.env.FILES.put(key, outBytes, { httpMetadata: { contentType: outType } });
+  return { url: `/files/${key}`, size: outBytes.byteLength, originalSize: img.bytes.byteLength };
+}
+
 /** Chạy một lần viết bài. Không ném lỗi với cron; với manual ném ApiError khi vượt hạn mức/thiếu cấu hình. */
 export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): Promise<RunResult> {
   const db = env.DB;
@@ -204,6 +235,10 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
       .all<{ title: string; slug: string }>()
   ).results;
 
+  const systemPrompt = settings.seoGuidelines
+    ? `${SYSTEM_PROMPT}\n\nQUY CHUẨN SEO & PHONG CÁCH BỔ SUNG TỪ QUẢN TRỊ:\n${settings.seoGuidelines}`
+    : SYSTEM_PROMPT;
+
   let usage: { prompt: number; output: number; thoughts: number } | undefined;
   let article: Article;
   let modelUsed = model;
@@ -211,7 +246,7 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
     const res = await generateJson({
       apiKey: gemini.key,
       model,
-      system: SYSTEM_PROMPT,
+      system: systemPrompt,
       prompt: buildPrompt(topic, existing),
     });
     usage = res.usage;
@@ -232,18 +267,41 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
     return r;
   }
 
-  const content = unwrapExternalLinks(sanitizeArticleHtml(article.content_html));
+  const title = stripInvisibleChars(article.title);
+  const seoTitle = stripInvisibleChars(article.seo_title);
+  const metaDesc = stripInvisibleChars(article.meta_description);
+  const summary = stripInvisibleChars(article.summary);
+  const content = stripInvisibleChars(unwrapExternalLinks(sanitizeArticleHtml(article.content_html)));
   const faq = article.faq.slice(0, 6);
+  const primaryKw = article.primary_keyword || topic.primary_keyword;
   const report = checkQuality(
-    { ...article, content_html: content, faq },
+    { ...article, title, seo_title: seoTitle, meta_description: metaDesc, summary, content_html: content, primary_keyword: primaryKw, faq },
     existing.map((p) => p.title),
   );
   const topicSkus = parseJsonArray<string>(topic.related_skus_json);
   const skus = [...new Set([...article.related_skus, ...topicSkus])].filter((s) => VALID_SKUS.has(s)).slice(0, 3);
   const cover = products.find((p) => p.sku === skus[0]) ?? products[0];
+  let imageUrl = cover.image_url;
+  if (settings.imageEnabled && env.FILES) {
+    const baseImgPrompt =
+      article.image_prompt ||
+      `Photorealistic 16:9 editorial photograph illustrating "${primaryKw}" (${title}) in a clean modern Vietnamese home/facility.`;
+    const fullImgPrompt = settings.imageStyle ? `${baseImgPrompt}\nStyle: ${settings.imageStyle}` : baseImgPrompt;
+    try {
+      const saved = await generateAndSaveBlogCover({
+        env,
+        apiKey: gemini.key,
+        model: settings.imageModel,
+        prompt: fullImgPrompt,
+      });
+      if (saved) imageUrl = saved.url;
+    } catch (e) {
+      console.error('[blog] Tạo ảnh bìa AI thất bại, dùng ảnh sản phẩm mặc định:', e);
+    }
+  }
   const passed = report.blocking.length === 0;
   const status = !passed ? 'draft' : settings.autoPublish ? 'published' : 'review';
-  const slug = await uniqueSlug(db, article.slug || article.title);
+  const slug = await uniqueSlug(db, article.slug || title);
   const notes = [...report.blocking.map((b) => `CHẶN: ${b}`), ...report.warnings.map((w) => `Lưu ý: ${w}`)].join('\n');
 
   const ins = await db
@@ -255,15 +313,15 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
     )
     .bind(
       slug,
-      article.title,
-      article.seo_title,
-      article.meta_description,
-      article.summary,
+      title,
+      seoTitle,
+      metaDesc,
+      summary,
       content,
       JSON.stringify(faq),
-      cover.image_url,
-      article.image_alt || article.title,
-      article.primary_keyword || topic.primary_keyword,
+      imageUrl,
+      article.image_alt || title,
+      primaryKw,
       JSON.stringify(article.secondary_keywords),
       JSON.stringify(skus),
       status,

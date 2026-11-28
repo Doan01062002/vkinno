@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowLeft, Bot, CheckCircle2, ExternalLink, Plus, Trash2, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Bot, CheckCircle2, ExternalLink, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button, buttonClass } from '../components/Button';
@@ -122,6 +122,20 @@ export function BlogPostEdit() {
       invalidate();
       toast.success('Đã xoá bài');
       navigate('/bai-viet');
+    },
+    onError: (e) => toast.error(e),
+  });
+
+  const genImage = useMutation({
+    mutationFn: () =>
+      apiFetch<{ image_url: string; size?: number; original_size?: number }>(`/blog/posts/${id}/generate-image`, {
+        method: 'POST',
+        json: {},
+      }),
+    onSuccess: (r) => {
+      setForm((prev) => (prev ? { ...prev, image_url: r.image_url } : prev));
+      void qc.invalidateQueries({ queryKey: ['/blog/posts', id] });
+      toast.success('Đã tạo ảnh bìa AI mới và lưu nén WebP.');
     },
     onError: (e) => toast.error(e),
   });
@@ -335,6 +349,9 @@ export function BlogPostEdit() {
           <section className="space-y-3 rounded-xl border border-line bg-surface p-4">
             <h2 className="text-sm font-semibold text-fg">Ảnh & sản phẩm</h2>
             <ImageUploader value={form.image_url} onChange={(url) => set('image_url', url)} />
+            <Button type="button" variant="secondary" size="sm" loading={genImage.isPending} onClick={() => genImage.mutate()}>
+              <Sparkles size={14} aria-hidden /> Tạo ảnh bìa AI
+            </Button>
             <Field label="Đường dẫn ảnh" htmlFor="bp-img">
               <input id="bp-img" className={inputClass} value={form.image_url} onChange={(e) => set('image_url', e.target.value)} />
             </Field>
