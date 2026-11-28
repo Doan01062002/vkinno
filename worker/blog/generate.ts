@@ -251,19 +251,45 @@ export async function generateAndSaveBlogCover(opts: {
   return { url: `/files/${key}`, size: outBytes.byteLength, originalSize: img.bytes.byteLength };
 }
 
-/** Làm sạch mô tả cảnh cho AI sinh ảnh: bỏ tên thương hiệu/chữ để mô hình không vẽ nhầm chữ lên tường/vật thể. */
-function cleanScenePrompt(prompt: string, style: string): string {
-  const stripBrands = (s: string) =>
+/** Suy ra mô tả bối cảnh tiếng Anh thuần (không chữ/nhãn tiếng Việt) theo chủ đề/SKU để AI vẽ ảnh sạch. */
+export function buildVisualScenePrompt(topicOrTitle: string, skus: string[] = []): string {
+  const hay = `${topicOrTitle} ${skus.join(' ')}`.toLowerCase();
+  if (/pin|solar|mặt trời|mat troi/.test(hay)) {
+    return 'Wide 16:9 photorealistic editorial photograph of a clean modern rooftop solar panel array glistening under clear morning sunlight in Vietnam, crisp architectural lines, clear sky reflection';
+  }
+  if (/ô tô|xe hơi|kính lái|màng dầu|o to|kinh lai|visionx|clearway-auto/.test(hay)) {
+    return 'Wide 16:9 photorealistic editorial automotive photograph looking cleanly through a streak-free car windshield in soft morning daylight, clear road visibility, crisp glass reflections';
+  }
+  if (/bếp|dầu mỡ|hút mùi|bep|dau mo|degreaser/.test(hay)) {
+    return 'Wide 16:9 photorealistic editorial interior photograph of a bright modern kitchen stainless steel range hood and glossy black induction cooktop, spotless stone counter with a folded microfiber towel, soft natural daylight';
+  }
+  if (/vòi sen|sen vòi|vách kính|nhà tắm|cặn canxi|can canxi|bossman|descaler/.test(hay)) {
+    return 'Wide 16:9 photorealistic editorial interior photograph of a bright modern bathroom chrome rain shower head and gleaming glass partition with clear water droplets, soft morning window light, clean neutral tiles';
+  }
+  return 'Wide 16:9 photorealistic editorial photograph of a sunlit modern apartment interior with crystal-clear glass window reflections and tidy tiled surface, soft natural daylight';
+}
+
+/** Làm sạch mô tả cảnh cho AI sinh ảnh: bỏ tên hãng và ký tự tiếng Việt để mô hình ảnh không vẽ chữ giả lên khung hình. */
+export function cleanScenePrompt(prompt: string, style: string, fallbackSubject = ''): string {
+  const stripBrandsAndVi = (s: string) =>
     s
       .replace(/\b(vkinno|bossman|visionx\s*clean|visionx|solar\s*shield|clearway\s*glasspro|clearway)\b/gi, '')
+      .replace(/[^\x20-\x7E]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
-  const base = stripBrands(prompt);
-  const st = stripBrands(style);
-  const parts = [base];
-  if (st) parts.push(`Visual photography style: ${st}`);
-  parts.push('Strict constraint: balanced photorealistic 16:9 editorial photograph, absolutely zero painted text, zero words, zero letters, zero brand logos, zero watermarks, zero spray bottles or fake labels.');
-  return parts.join('. ');
+  const baseRaw = stripBrandsAndVi(prompt).replace(/""+/g, '').trim();
+  const base = baseRaw.length >= 25 ? baseRaw : buildVisualScenePrompt(fallbackSubject);
+  const hasNonAsciiStyle = /[^\x20-\x7E]/.test(style);
+  const st = hasNonAsciiStyle
+    ? 'bright natural daylight, sharp editorial interior photography, realistic textures, balanced composition'
+    : stripBrandsAndVi(style);
+  return [
+    base,
+    st ? `Photography style: ${st}` : '',
+    'Strict constraint: realistic camera photograph only, blank clean surfaces, no text overlays, no captions, no speech bubbles, no watermarks, no brand logos, no spray bottles.',
+  ]
+    .filter(Boolean)
+    .join('. ');
 }
 
 /** Chèn các <figure> minh hoạ sau các thẻ <h2> tương ứng trong bài viết. */
@@ -491,10 +517,9 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
   let imageUrl = cover.image_url;
   let finalContent = content;
   if (settings.imageEnabled && env.FILES) {
-    const baseImgPrompt =
-      article.image_prompt ||
-      `Wide 16:9 photorealistic editorial photograph illustrating "${primaryKw}" (${title}) in a clean bright modern Vietnamese home/facility, balanced natural daylight, no spray bottles, no text.`;
-    const fullImgPrompt = cleanScenePrompt(baseImgPrompt, settings.imageStyle);
+    const fallbackSubject = `${primaryKw} ${title}`;
+    const baseImgPrompt = article.image_prompt || buildVisualScenePrompt(fallbackSubject, skus);
+    const fullImgPrompt = cleanScenePrompt(baseImgPrompt, settings.imageStyle, fallbackSubject);
     try {
       const saved = await generateAndSaveBlogCover({
         env,
@@ -515,19 +540,21 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
             after_h2: 1,
             alt: `Hiện tượng thực tế cần xử lý ${primaryKw}`,
             caption: `Dấu hiệu bề mặt cần xử lý ${primaryKw} trước khi vệ sinh`,
-            prompt: `Wide 16:9 photorealistic closeup editorial photo showing the dirty or stained surface needing "${primaryKw}", natural daylight, no bottles, no text, no watermarks.`,
+            prompt:
+              'Wide 16:9 photorealistic closeup editorial photograph showing dull water spots and cloudy mineral buildup on household fixture before cleaning, natural daylight, no bottles, no text, no watermarks.',
           },
           {
             after_h2: 4,
             alt: `Bề mặt sáng sạch sau khi xử lý ${primaryKw}`,
             caption: `Bề mặt sáng sạch và bảo vệ lớp mạ sau khi vệ sinh đúng quy trình`,
-            prompt: `Wide 16:9 photorealistic photo of a sparkling clean surface in Vietnam with microfiber cloth and soft natural daylight, balanced composition, no bottles, no text.`,
+            prompt:
+              'Wide 16:9 photorealistic editorial photograph of a sparkling clean surface with folded microfiber towel in soft natural daylight, balanced composition, no bottles, no text.',
           },
         ];
     const inserts: { afterH2: number; figureHtml: string }[] = [];
     for (let i = 0; i < inlineSpecs.length; i++) {
       const spec = inlineSpecs[i];
-      const prompt = cleanScenePrompt(spec.prompt, settings.imageStyle);
+      const prompt = cleanScenePrompt(spec.prompt, settings.imageStyle, fallbackSubject);
       try {
         const savedInline = await generateAndSaveBlogCover({
           env,

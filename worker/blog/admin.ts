@@ -5,7 +5,7 @@ import { products } from '../../src/data/products';
 import { ApiError, ok, parseBody, parseQuery } from '../lib/http';
 import { auditStmt } from '../admin/audit';
 import { route } from '../admin/router';
-import { MANUAL_RUNS_PER_DAY, generateAndSaveBlogCover, runBlogGeneration, vnToday } from './generate';
+import { MANUAL_RUNS_PER_DAY, buildVisualScenePrompt, cleanScenePrompt, generateAndSaveBlogCover, runBlogGeneration, vnToday } from './generate';
 import { countWords, sanitizeArticleHtml, slugify } from './html';
 import { GEMINI_KEY_RE, GEMINI_KEY_SETTING, encryptGeminiKey, getGeminiKey, last4 } from './gemini-key';
 import { checkQuality } from './quality';
@@ -402,8 +402,9 @@ route(
       throw new ApiError(503, 'NO_CF_AI', 'Máy chủ chưa cấu hình CF_ACCOUNT_ID / CF_AI_TOKEN cho Cloudflare Workers AI.');
     }
     if (!env.FILES) throw new ApiError(503, 'STORAGE_DISABLED', 'Chưa bật kho lưu trữ ảnh trên máy chủ.');
-    const subject = row.primary_keyword ? `${row.primary_keyword} (${row.title})` : row.title;
-    const prompt = `Wide 16:9 photorealistic editorial scene illustrating "${subject}" in a bright clean modern Vietnamese home or workshop, natural daylight, balanced composition highlighting the clean surface or proper care, absolutely zero spray bottles, zero plastic containers, zero painted text, zero brand names.`;
+    const relatedSkus = parseJsonArray<string>(row.related_skus_json);
+    const subject = row.primary_keyword ? `${row.primary_keyword} ${row.title}` : row.title;
+    const prompt = cleanScenePrompt(buildVisualScenePrompt(subject, relatedSkus), settings.imageStyle, subject);
     const saved = await generateAndSaveBlogCover({
       env,
       apiKey: gemini?.key ?? '',

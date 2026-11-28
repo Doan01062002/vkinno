@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { products } from '../src/data/products';
-import { runBlogDaily, runBlogGeneration } from '../worker/blog/generate';
+import { cleanScenePrompt, runBlogDaily, runBlogGeneration } from '../worker/blog/generate';
 import { addHeadingIds, countWords, labelTableCells, sanitizeArticleHtml, slugify } from '../worker/blog/html';
 import { checkQuality } from '../worker/blog/quality';
 import { fillShell, postSchema, renderRobots } from '../worker/blog/render';
@@ -699,6 +699,9 @@ describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
     });
     expect(sawForm).toBe(true);
     expect(img.mimeType).toBe('image/jpeg');
+    const cleanP = cleanScenePrompt('Vòi sen Bossman', 'Ảnh chụp thực tế sáng sủa', 'tẩy cặn canxi vòi sen');
+    expect(cleanP).toContain('chrome rain shower');
+    expect(cleanP).not.toMatch(/[^\x20-\x7E]/);
     const robots = renderRobots('vkinno.vn');
     expect(robots).toContain('OAI-SearchBot');
     expect(robots).toContain('PerplexityBot');
