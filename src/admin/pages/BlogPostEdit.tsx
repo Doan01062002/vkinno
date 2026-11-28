@@ -189,9 +189,9 @@ export function BlogPostEdit() {
         }
       />
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <form
-          className="space-y-4"
+          className="min-w-0 space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
             save.mutate(form);
@@ -310,7 +310,7 @@ export function BlogPostEdit() {
           </div>
         </form>
 
-        <aside className="space-y-4">
+        <aside className="min-w-0 space-y-4">
           <section className="rounded-xl border border-line bg-surface p-4">
             <h2 className="text-sm font-semibold text-fg">Kiểm tra chất lượng</h2>
             {p.quality.blocking.length === 0 && p.quality.warnings.length === 0 && (

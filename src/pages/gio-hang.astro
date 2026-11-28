@@ -137,7 +137,7 @@ const trashIcon = svg("trash-2", "text-base");
               <span>Phí vận chuyển</span>
               <span class="text-[#0F172A] font-extrabold tabular-nums" id="cart-shipping">25.000 ₫</span>
             </div>
-            <p class="text-sm text-[#64748B] leading-relaxed">
+            <p id="cart-freeship-rule-note" class="text-sm text-[#64748B] leading-relaxed">
               * Điều kiện Freeship từ 199.000 ₫ được tính trên Tạm tính trước khi trừ mã ưu đãi.
             </p>
             <div class="border-t border-[#E2E8F0] pt-3 flex justify-between items-center text-[#0F172A] font-extrabold text-base">
@@ -159,6 +159,8 @@ const trashIcon = svg("trash-2", "text-base");
   </div>
 
   <script define:vars={{ productLookup, freeshipThreshold, defaultShipping, trashIcon }}>
+    let liveFreeship = freeshipThreshold;
+    let liveShipping = defaultShipping;
     const formatVND = (num) => new Intl.NumberFormat("vi-VN").format(Math.round(num)) + " ₫";
 
     function readStoredVoucher() {
@@ -189,7 +191,7 @@ const trashIcon = svg("trash-2", "text-base");
       const barFill = document.getElementById("freeship-bar-fill");
       const upsellActions = document.getElementById("freeship-upsell-actions");
 
-      const pct = voucherFreeShip ? 100 : Math.min(100, Math.round((subtotal / freeshipThreshold) * 100));
+      const pct = voucherFreeShip ? 100 : Math.min(100, Math.round((subtotal / liveFreeship) * 100));
       if (barFill) barFill.style.width = `${pct}%`;
 
       if (voucherFreeShip && subtotal > 0) {
@@ -201,7 +203,7 @@ const trashIcon = svg("trash-2", "text-base");
           badge.className = "text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-[#ECFDF5] text-[#047857] tabular-nums";
         }
         if (upsellActions) upsellActions.classList.add("hidden");
-      } else if (subtotal >= freeshipThreshold) {
+      } else if (subtotal >= liveFreeship) {
         if (statusText) {
           statusText.innerHTML = `<span class="text-[#047857] font-extrabold">🎉 Chúc mừng! Đơn hàng đã đủ điều kiện MIỄN PHÍ VẬN CHUYỂN toàn quốc (giữ nguyên kể cả khi áp mã KHACHCU10).</span>`;
         }
@@ -211,14 +213,14 @@ const trashIcon = svg("trash-2", "text-base");
         }
         if (upsellActions) upsellActions.classList.add("hidden");
       } else {
-        const remaining = freeshipThreshold - subtotal;
+        const remaining = liveFreeship - subtotal;
         if (statusText) {
           statusText.innerHTML = subtotal > 0
-            ? `Mua thêm chỉ <strong class="text-[#C81E1E] tabular-nums">${formatVND(remaining)}</strong> nữa để được <strong class="text-[#047857]">Miễn phí vận chuyển toàn quốc</strong> (tiết kiệm 25.000 ₫ phí ship)!`
-            : `Đơn từ <strong class="tabular-nums text-[#047857]">199.000 ₫</strong> được <strong>Miễn phí vận chuyển toàn quốc</strong>!`;
+            ? `Mua thêm chỉ <strong class="text-[#C81E1E] tabular-nums">${formatVND(remaining)}</strong> nữa để được <strong class="text-[#047857]">Miễn phí vận chuyển toàn quốc</strong> (tiết kiệm ${formatVND(liveShipping)} phí ship)!`
+            : `Đơn từ <strong class="tabular-nums text-[#047857]">${formatVND(liveFreeship)}</strong> được <strong>Miễn phí vận chuyển toàn quốc</strong>!`;
         }
         if (badge) {
-          badge.textContent = `${formatVND(subtotal)} / 199.000 ₫`;
+          badge.textContent = `${formatVND(subtotal)} / ${formatVND(liveFreeship)}`;
           badge.className = "text-xs font-extrabold px-2.5 py-0.5 rounded-full bg-[#FFF7ED] text-[#9A3412] tabular-nums";
         }
         if (upsellActions) upsellActions.classList.remove("hidden");
@@ -327,7 +329,7 @@ const trashIcon = svg("trash-2", "text-base");
       }
 
       // Freeship evaluated on subtotal BEFORE voucher discount OR when voucher provides free_shipping!
-      const shipping = subtotal >= freeshipThreshold || voucherFreeShip ? 0 : defaultShipping;
+      const shipping = subtotal >= liveFreeship || voucherFreeShip ? 0 : liveShipping;
 
       let voucherDiscount = 0;
       let voucherLabelText = "Mã ưu đãi";
@@ -516,7 +518,22 @@ const trashIcon = svg("trash-2", "text-base");
       renderPageCart();
     });
 
-    window.addEventListener("vkinno-live-catalog", () => void revalidateCartVoucher(false));
+    function applyLiveShippingConfig(cfg) {
+      if (!cfg || typeof cfg !== "object") return;
+      if (Number.isFinite(Number(cfg.freeship_threshold_vnd))) liveFreeship = Number(cfg.freeship_threshold_vnd);
+      if (Number.isFinite(Number(cfg.flat_shipping_fee_vnd))) liveShipping = Number(cfg.flat_shipping_fee_vnd);
+      const ruleNote = document.getElementById("cart-freeship-rule-note");
+      if (ruleNote) {
+        ruleNote.textContent = `* Điều kiện Freeship từ ${formatVND(liveFreeship)} được tính trên Tạm tính trước khi trừ mã ưu đãi.`;
+      }
+      renderPageCart();
+    }
+    if (window.vkinnoSiteConfig) applyLiveShippingConfig(window.vkinnoSiteConfig);
+    window.addEventListener("vkinno:site-config-synced", (e) => applyLiveShippingConfig(e.detail));
+    window.addEventListener("vkinno:catalog-synced", () => {
+      renderPageCart();
+      void revalidateCartVoucher(false);
+    });
     renderPageCart();
     void revalidateCartVoucher(false);
   </script>

@@ -16,3 +16,4 @@ import './pancake-sync';
 import './pancake-admin';
 import '../blog/admin';
 import './vouchers';
+import './website';

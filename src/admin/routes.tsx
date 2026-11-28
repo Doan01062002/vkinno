@@ -3,6 +3,7 @@ import {
   Building2,
   ClipboardList,
   FileText,
+  Globe,
   LayoutDashboard,
   Newspaper,
   Package,
@@ -42,6 +43,7 @@ import { SupplierDetail } from './pages/SupplierDetail';
 import { Suppliers } from './pages/Suppliers';
 import { VoucherCampaignDetail } from './pages/VoucherCampaignDetail';
 import { Vouchers } from './pages/Vouchers';
+import { Website } from './pages/Website';
 
 /** Mục menu trái (spec mục 10). `slug` là đoạn đầu đường dẫn dưới /quan-tri. */
 export interface MenuItem {
@@ -63,6 +65,7 @@ export const MENU: MenuItem[] = [
   { slug: 'nha-cung-cap', label: 'Nhà cung cấp', icon: Building2 },
   { slug: 'khuyen-mai', label: 'Khuyến mãi', icon: Ticket, adminOnly: true },
   { slug: 'bai-viet', label: 'Bài viết', icon: Newspaper, adminOnly: true },
+  { slug: 'trang-web', label: 'Trang web', icon: Globe, adminOnly: true },
   { slug: 'bao-cao', label: 'Báo cáo', icon: BarChart3, adminOnly: true },
   { slug: 'cai-dat', label: 'Cài đặt', icon: Settings, adminOnly: true },
 ];
@@ -103,6 +106,7 @@ const SCREENS: Record<string, ReactNode> = {
   'cong-no': <Debts />,
   'khuyen-mai': <Vouchers />,
   'bai-viet': <Blog tab="posts" />,
+  'trang-web': <Website tab="leads" />,
 };
 
 export const ROUTES: ScreenRoute[] = [
@@ -128,6 +132,8 @@ export const ROUTES: ScreenRoute[] = [
   { path: 'cai-dat/tai-khoan', title: 'Tài khoản', section: 'cai-dat', element: <SettingsPage tab="users" /> },
   { path: 'cai-dat/nhat-ky', title: 'Nhật ký', section: 'cai-dat', element: <SettingsPage tab="audit" /> },
   { path: 'cai-dat/sao-luu', title: 'Sao lưu', section: 'cai-dat', element: <SettingsPage tab="backup" /> },
+  { path: 'trang-web/cau-hinh', title: 'Hiển thị & Vận chuyển', section: 'trang-web', element: <Website tab="config" /> },
+  { path: 'trang-web/trang-seo', title: 'Trang & SEO', section: 'trang-web', element: <Website tab="pages" /> },
   { path: 'bai-viet/chu-de', title: 'Chủ đề chờ viết', section: 'bai-viet', element: <Blog tab="topics" /> },
   { path: 'bai-viet/tu-dong', title: 'Tự viết bằng AI', section: 'bai-viet', element: <Blog tab="settings" /> },
   { path: 'bai-viet/:id', title: 'Sửa bài viết', section: 'bai-viet', element: <BlogPostEdit /> },

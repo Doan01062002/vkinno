@@ -95,11 +95,13 @@ const seo = pageSeo("/lien-he/");
               <div class="space-y-1 min-w-0">
                 <h3 class="text-xs font-extrabold text-[#475569] uppercase tracking-wider">Hotline &amp; Zalo Trực Kho</h3>
                 <p class="text-sm text-[#0F172A] font-extrabold tabular-nums">
-                  <a href={`tel:${SITE_CONFIG.hotlinePrimaryTel}`} class="inline-flex items-center min-h-11 hover:text-[#1E2B6B] underline">{SITE_CONFIG.hotlinePrimary}</a>
+                  <a data-site-phone-primary-href href={`tel:${SITE_CONFIG.hotlinePrimaryTel}`} class="inline-flex items-center min-h-11 hover:text-[#1E2B6B] underline"><span data-site-phone-primary>{SITE_CONFIG.hotlinePrimary}</span></a>
                   {" / "}
-                  <a href={`tel:${SITE_CONFIG.hotlineSecondaryTel}`} class="inline-flex items-center min-h-11 hover:text-[#1E2B6B] underline">{SITE_CONFIG.hotlineSecondary}</a>
+                  <a data-site-phone-secondary-href href={`tel:${SITE_CONFIG.hotlineSecondaryTel}`} class="inline-flex items-center min-h-11 hover:text-[#1E2B6B] underline"><span data-site-phone-secondary>{SITE_CONFIG.hotlineSecondary}</span></a>
                 </p>
-                {/* TODO: thêm workingHours vào siteConfig.ts rồi hiện lại dòng "Giờ làm việc" (trước đây in rỗng). */}
+                <p class="text-xs font-medium text-[#475569]">
+                  Giờ làm việc: <strong class="text-[#0F172A]" data-site-hours>{SITE_CONFIG.workingHours}</strong>
+                </p>
               </div>
             </li>
 
@@ -110,7 +112,7 @@ const seo = pageSeo("/lien-he/");
               <div class="space-y-1 min-w-0">
                 <h3 class="text-xs font-extrabold text-[#475569] uppercase tracking-wider">Email hỗ trợ &amp; Hóa đơn</h3>
                 <p class="text-sm text-[#0F172A] font-bold">
-                  <a href={`mailto:${SITE_CONFIG.email}`} class="inline-flex items-center min-h-11 hover:text-[#1E2B6B] underline">{SITE_CONFIG.email}</a>
+                  <a data-site-email-href href={`mailto:${SITE_CONFIG.email}`} class="inline-flex items-center min-h-11 hover:text-[#1E2B6B] underline"><span data-site-email>{SITE_CONFIG.email}</span></a>
                 </p>
               </div>
             </li>

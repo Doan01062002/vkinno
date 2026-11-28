@@ -17,6 +17,7 @@ import Icon from "./Icon.astro";
         <a
           aria-label="Facebook chính thức VKINNO"
           class="size-11 rounded-xl bg-white/10 hover:bg-[#FF8A15] hover:text-[#0F1638] text-white flex items-center justify-center transition-colors"
+          data-site-facebook
           href={SITE_CONFIG.facebookUrl}
           rel="noopener noreferrer"
           target="_blank"
@@ -27,6 +28,7 @@ import Icon from "./Icon.astro";
         <a
           aria-label="Gian hàng Shopee VKINNO"
           class="size-11 rounded-xl bg-white/10 hover:bg-[#FF8A15] hover:text-[#0F1638] text-white flex items-center justify-center transition-colors"
+          data-site-shopee
           href={SITE_CONFIG.shopeeUrl}
           rel="noopener noreferrer"
           target="_blank"
@@ -37,6 +39,7 @@ import Icon from "./Icon.astro";
         <a
           aria-label="Nhắn Zalo VKINNO"
           class="px-3.5 h-11 rounded-xl bg-[#0052CC] hover:bg-blue-600 text-white font-display font-bold text-xs flex items-center gap-1.5 transition-colors"
+          data-site-zalo
           href={SITE_CONFIG.zaloUrl}
           rel="noopener noreferrer"
           target="_blank"
@@ -128,9 +131,9 @@ import Icon from "./Icon.astro";
         <li class="flex items-center gap-2">
           <Icon name="phone" class="text-[#FF8A15]" />
           <span class="tabular-nums">
-            <a href={`tel:${SITE_CONFIG.hotlinePrimaryTel}`} class="inline-flex items-center min-h-11 text-white font-bold hover:text-[#FF8A15]">{SITE_CONFIG.hotlinePrimary}</a>
+            <a data-site-phone-primary-href href={`tel:${SITE_CONFIG.hotlinePrimaryTel}`} class="inline-flex items-center min-h-11 text-white font-bold hover:text-[#FF8A15]"><span data-site-phone-primary>{SITE_CONFIG.hotlinePrimary}</span></a>
             {" · "}
-            <a href={`tel:${SITE_CONFIG.hotlineSecondaryTel}`} class="inline-flex items-center min-h-11 text-slate-200 hover:text-[#FF8A15]">{SITE_CONFIG.hotlineSecondary}</a>
+            <a data-site-phone-secondary-href href={`tel:${SITE_CONFIG.hotlineSecondaryTel}`} class="inline-flex items-center min-h-11 text-slate-200 hover:text-[#FF8A15]"><span data-site-phone-secondary>{SITE_CONFIG.hotlineSecondary}</span></a>
           </span>
         </li>
         <li class="flex items-start gap-2">
@@ -162,6 +165,6 @@ import Icon from "./Icon.astro";
 
   <div class="max-w-7xl mx-auto px-4 sm:px-8 mt-10 pt-5 border-t border-white/10 flex flex-col sm:flex-row items-center justify-between gap-3 text-sm text-slate-300 text-center sm:text-left">
     <p>© 2026 {SITE_CONFIG.legalFullDisplay}. Đã thông báo Bộ Công Thương.</p>
-    <p class="tabular-nums">Freeship toàn quốc từ 199.000 ₫ • Xuất hóa đơn GTGT (VAT 8%)</p>
+    <p class="tabular-nums" data-site-freeship-note>Freeship toàn quốc từ 199.000 ₫ • Xuất hóa đơn GTGT (VAT 8%)</p>
   </div>
 </footer>

@@ -17,6 +17,9 @@ export const SITE_CONFIG = {
   hotlineSecondaryTel: "0399173777",
   zaloUrl: "https://zalo.me/0938791389",
   email: "support@vkinno.com",
+  workingHours: "08:00 – 17:30 (Thứ 2 – Thứ 7)",
+  topBanner: "FREESHIP TOÀN QUỐC ĐƠN TỪ 199.000Đ • HOTLINE KHO: 0938.791.389",
+  noticeBanner: "",
   siteUrl: "https://vkinno.vn",
   defaultOgImage: "/images/og-vkinno.jpg",
   boCongThuongUrl:

@@ -81,6 +81,7 @@ const ICON_SVG = {
 
     <!-- Nút Zalo nổi chỉ hiện từ 1024px; dưới 1024px Zalo là tab giữa của thanh đáy (spec V3) -->
     <a
+      data-site-zalo
       href={SITE_CONFIG.zaloUrl}
       target="_blank"
       rel="noopener noreferrer"
@@ -103,7 +104,7 @@ const ICON_SVG = {
             <h2 class="text-sm font-extrabold text-slate-900 uppercase tracking-wide font-display">
               Giỏ hàng của bạn
             </h2>
-            <p class="text-sm text-slate-500 font-medium">Freeship toàn quốc từ 199.000 ₫</p>
+            <p data-site-freeship-note class="text-sm text-slate-500 font-medium">Freeship toàn quốc từ 199.000 ₫</p>
           </div>
         </div>
         <button
@@ -153,8 +154,8 @@ const ICON_SVG = {
 
     <!-- Global Cart & Live Catalog Sync Script -->
     <script is:inline define:vars={{ searchCatalog, ICON_SVG }}>
-      const FREESHIP_THRESHOLD = 199000;
-      const FLAT_SHIPPING = 25000;
+      let FREESHIP_THRESHOLD = 199000;
+      let FLAT_SHIPPING = 25000;
 
       window.vkinnoCatalog = searchCatalog;
 
@@ -249,7 +250,7 @@ const ICON_SVG = {
         if (subtotal === 0) {
           box.innerHTML = `
             <div class="flex items-center justify-between font-semibold text-slate-700">
-              <span>🚚 Đơn từ <strong class="text-[#1E2B6B]">199.000 ₫</strong> miễn phí giao hàng toàn quốc</span>
+              <span>🚚 Đơn từ <strong class="text-[#1E2B6B]">${FREESHIP_THRESHOLD.toLocaleString("vi-VN")} ₫</strong> miễn phí giao hàng toàn quốc</span>
             </div>
             <button type="button" onclick="window.vkinnoApplyBo3ToanGia()" class="w-full min-h-11 px-3 py-2 rounded-xl bg-white border border-[#1E2B6B]/20 hover:border-[#FF8A15] text-[#1E2B6B] font-display font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer">
               <span>⚡ Chọn nhanh Bộ 3 Toàn Gia 199.000 ₫ (Đủ Freeship)</span>
@@ -261,7 +262,7 @@ const ICON_SVG = {
           box.innerHTML = `
             <div class="flex items-center gap-2 text-[#047857] font-bold">
               ${ICON_SVG.freeshipCheck}
-              <span>Tuyệt vời! Đơn hàng đã được MIỄN PHÍ VẬN CHUYỂN (tiết kiệm 25.000 ₫)</span>
+              <span>Tuyệt vời! Đơn hàng đã được MIỄN PHÍ VẬN CHUYỂN (tiết kiệm ${FLAT_SHIPPING.toLocaleString("vi-VN")} ₫)</span>
             </div>
             <div class="w-full h-2 bg-emerald-100 rounded-full overflow-hidden">
               <div class="h-full bg-[#047857] rounded-full transition-all" style="width: 100%"></div>
@@ -483,6 +484,69 @@ const ICON_SVG = {
         } catch {}
       })();
 
+      function applySiteConfig(cfg) {
+        if (!cfg || typeof cfg !== "object") return;
+        window.vkinnoSiteConfig = cfg;
+        if (Number.isFinite(Number(cfg.freeship_threshold_vnd))) {
+          FREESHIP_THRESHOLD = Number(cfg.freeship_threshold_vnd);
+        }
+        if (Number.isFinite(Number(cfg.flat_shipping_fee_vnd))) {
+          FLAT_SHIPPING = Number(cfg.flat_shipping_fee_vnd);
+        }
+        const topBanner = document.getElementById("site-top-banner");
+        if (topBanner && cfg.top_banner) topBanner.textContent = cfg.top_banner;
+        const noticeBar = document.getElementById("site-notice-bar");
+        const noticeText = document.getElementById("site-notice-text");
+        if (noticeBar && noticeText) {
+          const msg = String(cfg.notice_banner || "").trim();
+          if (msg) {
+            noticeText.textContent = msg;
+            noticeBar.classList.remove("hidden");
+          } else {
+            noticeText.textContent = "";
+            noticeBar.classList.add("hidden");
+          }
+        }
+        if (cfg.facebook_url) {
+          document.querySelectorAll("[data-site-facebook]").forEach((el) => el.setAttribute("href", cfg.facebook_url));
+        }
+        if (cfg.shopee_url) {
+          document.querySelectorAll("[data-site-shopee]").forEach((el) => el.setAttribute("href", cfg.shopee_url));
+        }
+        if (cfg.zalo_url) {
+          document.querySelectorAll("[data-site-zalo]").forEach((el) => el.setAttribute("href", cfg.zalo_url));
+        }
+        if (cfg.hotline_primary) {
+          const tel = "tel:" + String(cfg.hotline_primary).replace(/\D+/g, "");
+          document.querySelectorAll("[data-site-phone-primary]").forEach((el) => {
+            el.textContent = cfg.hotline_primary;
+          });
+          document.querySelectorAll("[data-site-phone-primary-href]").forEach((el) => el.setAttribute("href", tel));
+        }
+        if (cfg.hotline_secondary) {
+          const tel2 = "tel:" + String(cfg.hotline_secondary).replace(/\D+/g, "");
+          document.querySelectorAll("[data-site-phone-secondary]").forEach((el) => {
+            el.textContent = cfg.hotline_secondary;
+          });
+          document.querySelectorAll("[data-site-phone-secondary-href]").forEach((el) => el.setAttribute("href", tel2));
+        }
+        if (cfg.email) {
+          document.querySelectorAll("[data-site-email]").forEach((el) => {
+            el.textContent = cfg.email;
+          });
+          document.querySelectorAll("[data-site-email-href]").forEach((el) => el.setAttribute("href", "mailto:" + cfg.email));
+        }
+        if (cfg.working_hours) {
+          document.querySelectorAll("[data-site-hours]").forEach((el) => {
+            el.textContent = cfg.working_hours;
+          });
+        }
+        document.querySelectorAll("[data-site-freeship-note]").forEach((el) => {
+          el.textContent = `Freeship toàn quốc từ ${FREESHIP_THRESHOLD.toLocaleString("vi-VN")} ₫`;
+        });
+        window.dispatchEvent(new CustomEvent("vkinno:site-config-synced", { detail: cfg }));
+      }
+
       // Live Price & Stock Sync from D1 Worker (/api/products) when Worker runtime is active
       (async function syncLiveCatalog() {
         try {
@@ -492,6 +556,16 @@ const ICON_SVG = {
           if (!ct.includes("application/json")) return;
           const data = await resp.json();
           if (!data || !Array.isArray(data.products)) return;
+
+          if (Number.isFinite(Number(data.freeship_threshold_vnd))) {
+            FREESHIP_THRESHOLD = Number(data.freeship_threshold_vnd);
+          }
+          if (Number.isFinite(Number(data.flat_shipping_fee_vnd))) {
+            FLAT_SHIPPING = Number(data.flat_shipping_fee_vnd);
+          }
+          if (data.site_config && typeof data.site_config === "object") {
+            applySiteConfig(data.site_config);
+          }
 
           let cartChanged = false;
           data.products.forEach((lp) => {
@@ -513,6 +587,12 @@ const ICON_SVG = {
                   ? `Còn ${lp.available_stock} sản phẩm tại kho Hoài Đức`
                   : "Tạm hết hàng";
             });
+            if (lp.is_active === 0) {
+              document.querySelectorAll(`[data-add-cart-btn][data-sku="${lp.sku}"]`).forEach((btn) => {
+                btn.setAttribute("disabled", "true");
+                btn.classList.add("opacity-50", "pointer-events-none");
+              });
+            }
             cart.forEach((ci) => {
               if (ci.sku === lp.sku && ci.price !== lp.price_vnd) {
                 ci.price = lp.price_vnd;
@@ -520,7 +600,11 @@ const ICON_SVG = {
               }
             });
           });
-          if (cartChanged) saveCart();
+          if (cartChanged) {
+            saveCart();
+          } else {
+            updateCartUI();
+          }
           window.dispatchEvent(new CustomEvent("vkinno:catalog-synced", { detail: data.products }));
         } catch {
           // Static fallback remains active seamlessly

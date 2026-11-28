@@ -37,22 +37,22 @@ function AlertsPanel() {
   if (!q.data || (low.length === 0 && exp.length === 0)) return null;
 
   return (
-    <section aria-label="Cảnh báo kho" className="mb-4 grid gap-3 md:grid-cols-2">
+    <section aria-label="Cảnh báo kho" className="mb-4 grid grid-cols-[minmax(0,1fr)] gap-3 md:grid-cols-2">
       {low.length > 0 && (
-        <div className="rounded-xl border border-warning/40 bg-warning/10 p-3">
+        <div className="min-w-0 rounded-xl border border-warning/40 bg-warning/10 p-3">
           <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-fg">
-            <AlertTriangle size={16} className="text-warning" aria-hidden />
+            <AlertTriangle size={16} className="shrink-0 text-warning" aria-hidden />
             Sắp hết hàng ({low.length})
           </h2>
           <ul className="space-y-1 text-sm">
             {low.slice(0, SHOWN).map((i) => (
-              <li key={i.sku}>
+              <li key={i.sku} className="min-w-0">
                 <button
                   type="button"
                   onClick={() => navigate(`/kho/so-kho/${encodeURIComponent(i.sku)}`)}
-                  className="flex w-full justify-between gap-2 text-left hover:underline"
+                  className="flex w-full min-w-0 items-center justify-between gap-2 text-left hover:underline"
                 >
-                  <span className="truncate">{i.name}</span>
+                  <span className="min-w-0 flex-1 truncate">{i.name}</span>
                   <span className="shrink-0 text-muted">
                     còn {formatNumber(i.available)} / tối thiểu {formatNumber(i.min_stock)}
                   </span>
@@ -64,15 +64,15 @@ function AlertsPanel() {
         </div>
       )}
       {exp.length > 0 && (
-        <div className="rounded-xl border border-danger/30 bg-danger/10 p-3">
+        <div className="min-w-0 rounded-xl border border-danger/30 bg-danger/10 p-3">
           <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-fg">
-            <Clock size={16} className="text-danger" aria-hidden />
+            <Clock size={16} className="shrink-0 text-danger" aria-hidden />
             Lô sắp hết hạn ({exp.length})
           </h2>
           <ul className="space-y-1 text-sm">
             {exp.slice(0, SHOWN).map((l) => (
-              <li key={`${l.sku}-${l.batch_code}-${l.expiry_date}`} className="flex justify-between gap-2">
-                <span className="truncate">
+              <li key={`${l.sku}-${l.batch_code}-${l.expiry_date}`} className="flex min-w-0 items-center justify-between gap-2">
+                <span className="min-w-0 flex-1 truncate">
                   {l.name}
                   {l.batch_code ? ` · lô ${l.batch_code}` : ''}
                 </span>

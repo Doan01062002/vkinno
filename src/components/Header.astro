@@ -30,15 +30,16 @@ const searchList = products.map((p) => ({
   <div class="bg-[#0F1638] text-white text-xs py-2 px-3 sm:px-8 flex justify-between items-center font-display font-bold">
     <div class="flex items-center gap-2 min-w-0 pr-2 overflow-hidden">
       <span class="inline-block w-2 h-2 rounded-full bg-[#FF8A15] shrink-0"></span>
-      <span class="truncate text-xs tracking-wide">
+      <span id="site-top-banner" class="truncate text-xs tracking-wide">
         <span class="sm:hidden">FREESHIP TOÀN QUỐC ĐƠN TỪ 199.000Đ</span>
-        <span class="hidden sm:inline">FREESHIP TOÀN QUỐC ĐƠN TỪ 199.000Đ • HOTLINE KHO: {SITE_CONFIG.hotlinePrimary}</span>
+        <span class="hidden sm:inline">{SITE_CONFIG.topBanner}</span>
       </span>
     </div>
     <div class="hidden sm:flex items-center gap-3 text-xs text-slate-200 shrink-0">
       <a
         aria-label="Trang Facebook chính thức VKINNO"
         class="hover:text-[#FF8A15] transition-colors py-0.5"
+        data-site-facebook
         href={SITE_CONFIG.facebookUrl}
         rel="noopener noreferrer"
         target="_blank"
@@ -49,6 +50,7 @@ const searchList = products.map((p) => ({
       <a
         aria-label="Gian hàng Shopee chính hãng VKINNO"
         class="hover:text-[#FF8A15] transition-colors py-0.5"
+        data-site-shopee
         href={SITE_CONFIG.shopeeUrl}
         rel="noopener noreferrer"
         target="_blank"
@@ -59,10 +61,11 @@ const searchList = products.map((p) => ({
       <a
         aria-label={`Gọi Hotline ${SITE_CONFIG.hotlinePrimary}`}
         class="hover:text-[#FF8A15] transition-colors py-0.5 hidden sm:inline-flex items-center gap-1 font-bold"
+        data-site-phone-primary-href
         href={`tel:${SITE_CONFIG.hotlinePrimaryTel}`}
       >
         <Icon name="phone" class="text-xs [stroke-width:2.25]" />
-        <span class="tabular-nums">{SITE_CONFIG.hotlinePrimary}</span>
+        <span class="tabular-nums" data-site-phone-primary>{SITE_CONFIG.hotlinePrimary}</span>
       </a>
     </div>
   </div>
@@ -268,6 +271,10 @@ const searchList = products.map((p) => ({
     </div>
   </nav>
 
+  <div id="site-notice-bar" class="hidden bg-[#FFF7ED] border-t border-[#FED7AA] text-[#9A3412] text-xs font-bold py-1.5 px-4 text-center">
+    <span id="site-notice-text"></span>
+  </div>
+
   <!-- Mobile Slide Drawer -->
   <div
     class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-[200] hidden opacity-0 transition-opacity duration-250"
@@ -315,13 +322,15 @@ const searchList = products.map((p) => ({
       <div class="pt-4 border-t border-slate-200 space-y-2.5 text-sm">
         <a
           href={`tel:${SITE_CONFIG.hotlinePrimaryTel}`}
+          data-site-phone-primary-href
           class="w-full min-h-[46px] rounded-xl bg-[#1E2B6B] text-white font-display font-bold flex items-center justify-center gap-2"
         >
           <Icon name="phone" />
-          <span>Gọi Kho: {SITE_CONFIG.hotlinePrimary}</span>
+          <span>Gọi Kho: <span data-site-phone-primary>{SITE_CONFIG.hotlinePrimary}</span></span>
         </a>
         <a
           href={SITE_CONFIG.zaloUrl}
+          data-site-zalo
           target="_blank"
           rel="noopener noreferrer"
           class="w-full min-h-[46px] rounded-xl bg-[#0052CC] text-white font-display font-bold flex items-center justify-center gap-2"
@@ -361,6 +370,7 @@ const searchList = products.map((p) => ({
     </a>
     <a
       href={SITE_CONFIG.zaloUrl}
+      data-site-zalo
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Nhắn Zalo tư vấn kỹ thuật VKINNO"

@@ -15,6 +15,7 @@ import { runPancakeSync } from "./admin/pancake-sync";
 import { handleBlogPublic } from "./blog/public";
 import { runBlogDaily } from "./blog/generate";
 import { evaluateVoucher } from "./lib/vouchers";
+import { readPublicSiteConfig } from "./lib/site-config";
 
 const PANCAKE_SYNC_CRON = "*/15 * * * *";
 import "./admin/routes";
@@ -381,14 +382,27 @@ export default {
 
     try {
       // ======================================================================
-      // 1. PUBLIC CATALOG: GET /api/products (and /api/products.json)
+      // 1. PUBLIC CATALOG & SITE CONFIG: GET /api/products | GET /api/site-config
       // ======================================================================
+      if (path === "/api/site-config" && method === "GET") {
+        const config = await readPublicSiteConfig(env.DB);
+        return jsonResponse(
+          { ok: true, config },
+          200,
+          { "Cache-Control": "public, max-age=30, must-revalidate" }
+        );
+      }
+
       if ((path === "/api/products" || path === "/api/products.json") && method === "GET") {
-        const { enriched } = await loadCatalogWithBom(env.DB);
+        const [{ enriched }, siteConfig] = await Promise.all([
+          loadCatalogWithBom(env.DB),
+          readPublicSiteConfig(env.DB),
+        ]);
         return jsonResponse({
           ok: true,
-          freeship_threshold_vnd: FREESHIP_THRESHOLD_VND,
-          flat_shipping_fee_vnd: FLAT_SHIPPING_FEE_VND,
+          freeship_threshold_vnd: siteConfig.freeship_threshold_vnd,
+          flat_shipping_fee_vnd: siteConfig.flat_shipping_fee_vnd,
+          site_config: siteConfig,
           products: enriched,
         });
       }
@@ -556,9 +570,12 @@ export default {
           voucherFreeShipping = evalRes.voucher.free_shipping;
         }
 
-        // Freeship rule: >= 199.000đ BEFORE discount OR campaign enables free_shipping -> 0đ, else 25.000đ
+        // Freeship rule: >= freeship_threshold_vnd BEFORE discount OR campaign enables free_shipping -> 0đ
+        const siteConfig = await readPublicSiteConfig(env.DB);
         const shippingFeeVnd =
-          subtotalVnd >= FREESHIP_THRESHOLD_VND || voucherFreeShipping ? 0 : FLAT_SHIPPING_FEE_VND;
+          subtotalVnd >= siteConfig.freeship_threshold_vnd || voucherFreeShipping
+            ? 0
+            : siteConfig.flat_shipping_fee_vnd;
 
         const totalAmount = Math.max(0, subtotalVnd - discountVnd + shippingFeeVnd);
 

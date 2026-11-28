@@ -428,6 +428,8 @@ const defaultShipping = SITE_CONFIG.flatShippingFeeVnd;
   </div>
 
   <script define:vars={{ freeshipThreshold, defaultShipping }}>
+    let liveFreeship = freeshipThreshold;
+    let liveShipping = defaultShipping;
     const emptyView = document.getElementById("checkout-empty");
     const mainView = document.getElementById("checkout-main-view");
     const successView = document.getElementById("checkout-success-view");
@@ -470,7 +472,7 @@ const defaultShipping = SITE_CONFIG.flatShippingFeeVnd;
       const subtotal = cart.reduce((sum, i) => sum + i.price * i.quantity, 0);
       const v = readStoredVoucher();
       const voucherFreeShip = Boolean(v && !v.pending && v.free_shipping);
-      const shipping = subtotal >= freeshipThreshold || voucherFreeShip ? 0 : defaultShipping;
+      const shipping = subtotal >= liveFreeship || voucherFreeShip ? 0 : liveShipping;
       const voucherCode = v && !v.pending ? v.code : "";
       const discount = v && !v.pending ? Number(v.discount_vnd || 0) : 0;
       const voucherLabel = v && !v.pending ? `Mã ${v.code} (${v.label || "Ưu đãi"})` : "Mã ưu đãi";
@@ -530,12 +532,12 @@ const defaultShipping = SITE_CONFIG.flatShippingFeeVnd;
       if (voucherFreeShip) {
         if (fsText) fsText.innerHTML = `<span class="text-[#047857]">🎉 Mã ưu đãi <strong>${voucherCode}</strong> đã kích hoạt <strong>MIỄN PHÍ VẬN CHUYỂN (0 ₫)</strong>!</span>`;
         fsBtn?.classList.add("hidden");
-      } else if (subtotal >= freeshipThreshold) {
+      } else if (subtotal >= liveFreeship) {
         if (fsText) fsText.innerHTML = `<span class="text-[#047857]">🎉 Đơn hàng được <strong>Miễn phí vận chuyển toàn quốc (0 ₫)</strong>!</span>`;
         fsBtn?.classList.add("hidden");
       } else {
-        const diff = freeshipThreshold - subtotal;
-        if (fsText) fsText.innerHTML = `Mua thêm <strong class="text-[#C81E1E] tabular-nums">${formatVND(diff)}</strong> để được <strong class="text-[#047857]">Miễn phí giao hàng toàn quốc</strong> (tiết kiệm 25.000 ₫)!`;
+        const diff = liveFreeship - subtotal;
+        if (fsText) fsText.innerHTML = `Mua thêm <strong class="text-[#C81E1E] tabular-nums">${formatVND(diff)}</strong> để được <strong class="text-[#047857]">Miễn phí giao hàng toàn quốc</strong> (tiết kiệm ${formatVND(liveShipping)})!`;
         fsBtn?.classList.remove("hidden");
       }
 
@@ -594,7 +596,15 @@ const defaultShipping = SITE_CONFIG.flatShippingFeeVnd;
           1,
           "VK-CLEARWAY-GLASSPRO-500ML"
         );
-        initCheckout();
+        function applyCheckoutSiteConfig(cfg) {
+      if (!cfg || typeof cfg !== "object") return;
+      if (Number.isFinite(Number(cfg.freeship_threshold_vnd))) liveFreeship = Number(cfg.freeship_threshold_vnd);
+      if (Number.isFinite(Number(cfg.flat_shipping_fee_vnd))) liveShipping = Number(cfg.flat_shipping_fee_vnd);
+      initCheckout();
+    }
+    if (window.vkinnoSiteConfig) applyCheckoutSiteConfig(window.vkinnoSiteConfig);
+    window.addEventListener("vkinno:site-config-synced", (e) => applyCheckoutSiteConfig(e.detail));
+    initCheckout();
       }
     });
 
@@ -608,7 +618,15 @@ const defaultShipping = SITE_CONFIG.flatShippingFeeVnd;
           1,
           "VK-CLEARWAY-GLASSPRO-500ML"
         );
-        initCheckout();
+        function applyCheckoutSiteConfig(cfg) {
+      if (!cfg || typeof cfg !== "object") return;
+      if (Number.isFinite(Number(cfg.freeship_threshold_vnd))) liveFreeship = Number(cfg.freeship_threshold_vnd);
+      if (Number.isFinite(Number(cfg.flat_shipping_fee_vnd))) liveShipping = Number(cfg.flat_shipping_fee_vnd);
+      initCheckout();
+    }
+    if (window.vkinnoSiteConfig) applyCheckoutSiteConfig(window.vkinnoSiteConfig);
+    window.addEventListener("vkinno:site-config-synced", (e) => applyCheckoutSiteConfig(e.detail));
+    initCheckout();
       }
     });
 
@@ -620,7 +638,15 @@ const defaultShipping = SITE_CONFIG.flatShippingFeeVnd;
       if (!code) {
         saveStoredVoucher(null);
         if (msg) msg.className = "hidden";
-        initCheckout();
+        function applyCheckoutSiteConfig(cfg) {
+      if (!cfg || typeof cfg !== "object") return;
+      if (Number.isFinite(Number(cfg.freeship_threshold_vnd))) liveFreeship = Number(cfg.freeship_threshold_vnd);
+      if (Number.isFinite(Number(cfg.flat_shipping_fee_vnd))) liveShipping = Number(cfg.flat_shipping_fee_vnd);
+      initCheckout();
+    }
+    if (window.vkinnoSiteConfig) applyCheckoutSiteConfig(window.vkinnoSiteConfig);
+    window.addEventListener("vkinno:site-config-synced", (e) => applyCheckoutSiteConfig(e.detail));
+    initCheckout();
         return;
       }
       const cart = JSON.parse(localStorage.getItem("vkinno_cart") || "[]");
@@ -650,7 +676,15 @@ const defaultShipping = SITE_CONFIG.flatShippingFeeVnd;
       } finally {
         btn?.removeAttribute("disabled");
       }
+      function applyCheckoutSiteConfig(cfg) {
+      if (!cfg || typeof cfg !== "object") return;
+      if (Number.isFinite(Number(cfg.freeship_threshold_vnd))) liveFreeship = Number(cfg.freeship_threshold_vnd);
+      if (Number.isFinite(Number(cfg.flat_shipping_fee_vnd))) liveShipping = Number(cfg.flat_shipping_fee_vnd);
       initCheckout();
+    }
+    if (window.vkinnoSiteConfig) applyCheckoutSiteConfig(window.vkinnoSiteConfig);
+    window.addEventListener("vkinno:site-config-synced", (e) => applyCheckoutSiteConfig(e.detail));
+    initCheckout();
     });
 
     const labelCod = document.getElementById("label-cod");
@@ -858,6 +892,14 @@ const defaultShipping = SITE_CONFIG.flatShippingFeeVnd;
       }
     });
 
+    function applyCheckoutSiteConfig(cfg) {
+      if (!cfg || typeof cfg !== "object") return;
+      if (Number.isFinite(Number(cfg.freeship_threshold_vnd))) liveFreeship = Number(cfg.freeship_threshold_vnd);
+      if (Number.isFinite(Number(cfg.flat_shipping_fee_vnd))) liveShipping = Number(cfg.flat_shipping_fee_vnd);
+      initCheckout();
+    }
+    if (window.vkinnoSiteConfig) applyCheckoutSiteConfig(window.vkinnoSiteConfig);
+    window.addEventListener("vkinno:site-config-synced", (e) => applyCheckoutSiteConfig(e.detail));
     initCheckout();
     (async function revalidateOnLoad() {
       const stored = readStoredVoucher();
@@ -879,7 +921,15 @@ const defaultShipping = SITE_CONFIG.flatShippingFeeVnd;
             msg.className = "text-xs font-semibold text-[#C81E1E] block";
           }
         }
-        initCheckout();
+        function applyCheckoutSiteConfig(cfg) {
+      if (!cfg || typeof cfg !== "object") return;
+      if (Number.isFinite(Number(cfg.freeship_threshold_vnd))) liveFreeship = Number(cfg.freeship_threshold_vnd);
+      if (Number.isFinite(Number(cfg.flat_shipping_fee_vnd))) liveShipping = Number(cfg.flat_shipping_fee_vnd);
+      initCheckout();
+    }
+    if (window.vkinnoSiteConfig) applyCheckoutSiteConfig(window.vkinnoSiteConfig);
+    window.addEventListener("vkinno:site-config-synced", (e) => applyCheckoutSiteConfig(e.detail));
+    initCheckout();
       } catch {}
     })();
   </script>
