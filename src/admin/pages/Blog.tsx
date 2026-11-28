@@ -564,6 +564,11 @@ function AutoTab() {
             />
             <p className="text-xs text-muted">Áp dụng chuẩn Google E-E-A-T, Answer-First (GEO), phân bổ từ khoá &amp; chống trùng meta.</p>
           </div>
+          {save.isError && (
+            <p role="alert" className="rounded-lg bg-danger/10 px-3 py-2 text-sm text-danger">
+              {errorMessage(save.error)}
+            </p>
+          )}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" loading={save.isPending}>
               Lưu cài đặt

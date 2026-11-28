@@ -367,13 +367,19 @@ route(
 );
 
 const MODEL_RE = /^[a-z0-9][a-z0-9.\-]{1,63}$/;
+const IMAGE_MODEL_RE = /^(?:@cf\/[a-z0-9][a-z0-9.\-/]{1,95}|[a-z0-9][a-z0-9.\-]{1,63})$/;
 const settingsInput = z.object({
   enabled: z.boolean(),
   auto_publish: z.boolean(),
   model: z.string().trim().regex(MODEL_RE, 'Tên model không hợp lệ (vd. gemini-3.8-flash).'),
   author: z.string().trim().min(2).max(120),
   image_enabled: z.boolean().optional().default(true),
-  image_model: z.string().trim().regex(MODEL_RE, 'Tên model ảnh không hợp lệ (vd. gemini-3.1-flash-image).').optional().default(DEFAULT_IMAGE_MODEL),
+  image_model: z
+    .string()
+    .trim()
+    .regex(IMAGE_MODEL_RE, 'Tên model ảnh không hợp lệ (vd. @cf/black-forest-labs/flux-2-klein-4b hoặc gemini-3.1-flash-image).')
+    .optional()
+    .default(DEFAULT_IMAGE_MODEL),
   image_style: z.string().trim().max(500).optional().default(DEFAULT_IMAGE_STYLE),
   seo_guidelines: z.string().trim().max(4000).optional().default(DEFAULT_SEO_GUIDELINES),
 });

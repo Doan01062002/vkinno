@@ -389,9 +389,10 @@ describe('API quản trị cẩm nang', () => {
     const tid = ((await add.json()) as { data: { id: number } }).data.id;
     expect((await api(env, '/blog/topics', { method: 'POST', body: JSON.stringify({ primary_keyword: 'lau kính xe hơi' }) }, admin)).status).toBe(409);
     expect((await api(env, `/blog/topics/${tid}`, { method: 'PUT', body: JSON.stringify({ status: 'skipped' }) }, admin)).status).toBe(200);
-    const s = await api(env, '/blog/settings', { method: 'PUT', body: JSON.stringify({ enabled: true, auto_publish: false, model: 'gemini-3.5-flash-lite', author: 'Kỹ thuật VKINNO' }) }, admin);
+    const s = await api(env, '/blog/settings', { method: 'PUT', body: JSON.stringify({ enabled: true, auto_publish: true, model: 'gemini-3.5-flash-lite', author: 'Kỹ thuật VKINNO', image_model: '@cf/black-forest-labs/flux-2-klein-4b' }) }, admin);
     expect(s.status).toBe(200);
     expect((await api(env, '/blog/settings', { method: 'PUT', body: JSON.stringify({ enabled: true, auto_publish: false, model: 'bad model/../', author: 'X Y' }) }, admin)).status).toBe(422);
+    expect((await api(env, '/blog/settings', { method: 'PUT', body: JSON.stringify({ enabled: true, auto_publish: false, model: 'gemini-3.5-flash-lite', author: 'X Y', image_model: '@other/bad model' }) }, admin)).status).toBe(422);
     const { gemini } = stubFetch(() => geminiOk(article()));
     for (let i = 0; i < 3; i++) {
       const g = await api(env, '/blog/generate', { method: 'POST', body: '{}' }, admin);
