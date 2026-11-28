@@ -10,6 +10,7 @@ import { getGeminiKey } from './gemini-key';
 import { countWords, esc, sanitizeArticleHtml, slugify } from './html';
 import { checkQuality, stripInvisibleChars, unwrapExternalLinks } from './quality';
 import { parseJsonArray, readBlogSettings } from './store';
+import { loadResolvedCatalog, type ResolvedCatalogProduct } from '../lib/catalog';
 
 export const MANUAL_RUNS_PER_DAY = 3;
 const MAX_ATTEMPTS = 3;
@@ -60,14 +61,18 @@ const articleSchema = z.object({
 
 export type Article = z.infer<typeof articleSchema>;
 
-function productFacts(skus: string[]): string {
-  const pick = products.filter((p) => skus.includes(p.sku));
-  const list = pick.length ? pick : products.filter((p) => !p.is_combo);
+function productFacts(skus: string[], liveProducts?: readonly ResolvedCatalogProduct[]): string {
+  const source = (liveProducts && liveProducts.length > 0 ? liveProducts : products).filter((p) =>
+    'is_active' in p ? p.is_active === 1 : true,
+  );
+  const pick = source.filter((p) => skus.includes(p.sku));
+  const list = pick.length ? pick : source.filter((p) => !p.is_combo);
   return JSON.stringify(
     list.map((p) => ({
       sku: p.sku,
       ten: p.name,
       duong_dan: `/san-pham/${p.slug}`,
+      mo_ta_ngan: 'short_description' in p ? p.short_description : '',
       thanh_phan: p.ingredients,
       dac_tinh: p.biochemical_features,
       cach_dung: p.usage_instructions,
@@ -117,15 +122,20 @@ Trả về DUY NHẤT một đối tượng JSON với các khoá:
  ],
  "related_skus": ["SKU trong DỮ KIỆN SẢN PHẨM"]}`;
 
-export function buildPrompt(topic: TopicRow, existing: { title: string; slug: string }[]): string {
-  const skus = parseJsonArray<string>(topic.related_skus_json).filter((s) => VALID_SKUS.has(s));
+export function buildPrompt(
+  topic: TopicRow,
+  existing: { title: string; slug: string }[],
+  liveProducts?: readonly ResolvedCatalogProduct[],
+): string {
+  const validSkuSet = liveProducts && liveProducts.length > 0 ? new Set(liveProducts.map((p) => p.sku)) : VALID_SKUS;
+  const skus = parseJsonArray<string>(topic.related_skus_json).filter((s) => validSkuSet.has(s));
   return [
     `TỪ KHOÁ CHÍNH: ${topic.primary_keyword}`,
     topic.angle ? `HƯỚNG BÀI / Ý ĐỊNH TÌM KIẾM: ${topic.angle}` : '',
     topic.cluster ? `CỤM CHỦ ĐỀ: ${topic.cluster}` : '',
     '',
     'DỮ KIỆN SẢN PHẨM (nguồn duy nhất cho thông tin sản phẩm VKINNO):',
-    productFacts(skus),
+    productFacts(skus, liveProducts),
     '',
     'BÀI ĐÃ CÓ (không viết trùng; có thể link nội bộ):',
     existing.length ? existing.map((p) => `- ${p.title} → /cam-nang/${p.slug}`).join('\n') : '(chưa có)',
@@ -380,11 +390,17 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
     return r;
   }
 
-  const existing = (
-    await db
+  const [existingRows, liveCatalog] = await Promise.all([
+    db
       .prepare("SELECT title, slug FROM blog_posts WHERE status IN ('published', 'review') ORDER BY id DESC LIMIT 200")
-      .all<{ title: string; slug: string }>()
-  ).results;
+      .all<{ title: string; slug: string }>(),
+    loadResolvedCatalog(db),
+  ]);
+  const existing = existingRows.results;
+  const activeCatalog = liveCatalog.products.filter((p) => p.is_active === 1);
+  const catalogForFacts = activeCatalog.length > 0 ? activeCatalog : liveCatalog.products;
+  const liveSlugSet = new Set(catalogForFacts.map((p) => p.slug));
+  const liveSkuSet = new Set(catalogForFacts.map((p) => p.sku));
 
   const systemPrompt = settings.seoGuidelines
     ? `${SYSTEM_PROMPT}\n\nQUY CHUẨN SEO & PHONG CÁCH BỔ SUNG TỪ QUẢN TRỊ:\n${settings.seoGuidelines}`
@@ -404,7 +420,7 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
           apiKey: gemini.key,
           model: candidate,
           system: systemPrompt,
-          prompt: buildPrompt(topic, existing),
+          prompt: buildPrompt(topic, existing, catalogForFacts),
           timeoutMs: 60_000,
         });
         break;
@@ -444,6 +460,7 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
   let report = checkQuality(
     { ...article, title, seo_title: seoTitle, meta_description: metaDesc, summary, content_html: content, primary_keyword: primaryKw, faq },
     existing.map((p) => p.title),
+    liveSlugSet,
   );
 
   // Vòng tự rà soát (Self-Healing Pass 2): nếu bài bị vướng cụm từ cấm hoặc còn mỏng dưới 1.350 chữ → yêu cầu sửa triệt để ngay.
@@ -506,6 +523,7 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
         const rep2 = checkQuality(
           { ...a2, title: t2, seo_title: s2, meta_description: m2, summary: sum2, content_html: c2, primary_keyword: pk2, faq: f2 },
           existing.map((p) => p.title),
+          liveSlugSet,
         );
         // Chấp nhận bản chỉnh sửa nếu giảm lỗi chặn hoặc tăng đáng kể chiều sâu mà không phát sinh lỗi chặn mới
         if (rep2.blocking.length < report.blocking.length || (rep2.blocking.length <= report.blocking.length && rep2.wordCount >= report.wordCount)) {
@@ -526,12 +544,12 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
   }
   const topicSkus = parseJsonArray<string>(topic.related_skus_json);
   const linkedSkus = [...content.matchAll(/href="\/san-pham\/([^"#?]+)"/g)]
-    .map((m) => products.find((p) => p.slug === m[1])?.sku)
+    .map((m) => catalogForFacts.find((p) => p.slug === m[1])?.sku)
     .filter((s): s is string => Boolean(s));
   const skus = [...new Set([...article.related_skus, ...topicSkus, ...linkedSkus])]
-    .filter((s) => VALID_SKUS.has(s))
+    .filter((s) => liveSkuSet.has(s))
     .slice(0, 3);
-  const cover = products.find((p) => p.sku === skus[0]) ?? products[0];
+  const cover = catalogForFacts.find((p) => p.sku === skus[0]) ?? catalogForFacts[0] ?? products[0];
   let imageUrl = cover.image_url;
   let finalContent = content;
   if (settings.imageEnabled && env.FILES) {

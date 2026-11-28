@@ -13,6 +13,8 @@ import { handlePancakeWebhook } from "./admin/pancake";
 import { withByteRange } from "./lib/range";
 import { runPancakeSync } from "./admin/pancake-sync";
 import { handleBlogPublic } from "./blog/public";
+import { handleProductsPublic } from "./products-public";
+import { loadResolvedCatalog, type BomComponentDetail, type ResolvedCatalogProduct } from "./lib/catalog";
 import { runBlogDaily } from "./blog/generate";
 import { evaluateVoucher } from "./lib/vouchers";
 import { readPublicSiteConfig } from "./lib/site-config";
@@ -131,78 +133,57 @@ async function readJsonSafe<T = Record<string, unknown>>(
 }
 
 async function loadCatalogWithBom(db: D1Database) {
-  const [{ results: prodRows }, { results: bomRows }, avail] = await Promise.all([
-    db
-      .prepare(
-        `SELECT sku, product_id, name, slug, price_vnd, listed_price_vnd, stock_qty, min_stock,
-                is_combo, is_active, shelf_zone, shelf_label, batch_code, expiry_date, image_url, updated_at
-         FROM products ORDER BY is_combo DESC, product_id ASC`
-      )
-      .all<ProductRow>(),
-    db.prepare(`SELECT combo_sku, component_sku, qty_per_combo FROM bom_items`).all<BomRow>(),
-    availability(db),
-  ]);
-
-  const bySku = new Map<string, ProductRow>();
-  const byId = new Map<number, ProductRow>();
-  const bySlug = new Map<string, ProductRow>();
-  for (const p of prodRows) {
-    bySku.set(p.sku, p);
-    byId.set(p.product_id, p);
-    bySlug.set(p.slug, p);
-  }
-
-  const bomByCombo = new Map<string, BomRow[]>();
-  for (const b of bomRows) {
-    const arr = bomByCombo.get(b.combo_sku) || [];
-    arr.push(b);
-    bomByCombo.set(b.combo_sku, arr);
-  }
-
-  // Sản phẩm ngừng bán vẫn trả về (trang sản phẩm không vỡ) nhưng không còn hàng để đặt.
-  const availableStock = (p: ProductRow) => (p.is_active === 1 ? (avail.get(p.sku)?.available ?? 0) : 0);
-  const enriched = prodRows.map((p) => {
-    if (p.is_combo === 1) {
-      const comps = bomByCombo.get(p.sku) || [];
-      const compDetails = comps.map((c) => {
-        const cp = bySku.get(c.component_sku);
-        return {
-          sku: c.component_sku,
-          component_sku: c.component_sku,
-          name: cp?.name || c.component_sku,
-          qty_per_combo: c.qty_per_combo,
-          stock_qty: cp?.stock_qty ?? 0,
-          shelf_zone: cp?.shelf_zone || "BLUE_BUFFER",
-          shelf_label: cp?.shelf_label || "",
-        };
-      });
-      return {
-        ...p,
-        available_stock: availableStock(p),
-        bom_components: compDetails,
-      };
+  const { products, bySku, byId, bySlug } = await loadResolvedCatalog(db);
+  const bomByCombo = new Map<string, BomComponentDetail[]>();
+  for (const p of products) {
+    if (p.is_combo === 1 && p.bom_components.length > 0) {
+      bomByCombo.set(p.sku, p.bom_components);
     }
-    return {
-      ...p,
-      available_stock: availableStock(p),
-      bom_components: [] as Array<{
-        sku: string;
-        component_sku: string;
-        name: string;
-        qty_per_combo: number;
-        stock_qty: number;
-        shelf_zone: string;
-        shelf_label: string;
-      }>,
-    };
-  });
+  }
+  const enriched = products.map((p) => ({
+    sku: p.sku,
+    product_id: p.product_id,
+    name: p.name,
+    slug: p.slug,
+    brand: p.brand,
+    category: p.category,
+    category_id: p.category_id,
+    category_name: p.category_name,
+    unit: p.unit,
+    price_vnd: p.price_vnd,
+    listed_price_vnd: p.listed_price_vnd,
+    wholesale_price_vnd: p.wholesale_price_vnd,
+    stock_qty: p.stock_qty,
+    min_stock: p.min_stock,
+    is_combo: p.is_combo,
+    is_active: p.is_active,
+    shelf_zone: p.shelf_zone,
+    shelf_label: p.shelf_label,
+    batch_code: p.batch_code,
+    expiry_date: p.expiry_date,
+    image_url: p.image_url,
+    gallery: p.gallery,
+    short_description: p.short_description,
+    description: p.description,
+    volume_ml: p.volume_ml,
+    updated_at: p.updated_at,
+    available_stock: p.available_stock,
+    bom_components: p.bom_components,
+  }));
 
-  return { prodRows, enriched, bySku, byId, bySlug, bomByCombo };
+  return {
+    prodRows: products as ResolvedCatalogProduct[],
+    enriched,
+    bySku: bySku as Map<string, ResolvedCatalogProduct>,
+    byId: byId as Map<number, ResolvedCatalogProduct>,
+    bySlug: bySlug as Map<string, ResolvedCatalogProduct>,
+    bomByCombo,
+  };
 }
 
 function expandPhysicalRequirements(
   items: Array<{ sku: string; quantity: number }>,
-  bomByCombo: Map<string, BomRow[]>
+  bomByCombo: Map<string, Array<Pick<BomRow, "component_sku" | "qty_per_combo">>>
 ): Map<string, { qty: number; viaCombo: boolean }> {
   const req = new Map<string, { qty: number; viaCombo: boolean }>();
   for (const item of items) {
@@ -225,8 +206,8 @@ function expandPhysicalRequirements(
 
 function buildPickingGuideText(
   items: Array<{ sku: string; quantity: number }>,
-  bySku: Map<string, ProductRow>,
-  bomByCombo: Map<string, BomRow[]>
+  bySku: Map<string, Pick<ProductRow, "sku" | "name" | "shelf_zone">>,
+  bomByCombo: Map<string, Array<Pick<BomRow, "component_sku" | "qty_per_combo">>>
 ): string {
   const physMap = expandPhysicalRequirements(items, bomByCombo);
   const parts: string[] = [];
@@ -364,6 +345,8 @@ export default {
     }
 
     if (!path.startsWith("/api")) {
+      const prodPage = await handleProductsPublic(request, env, url, path);
+      if (prodPage) return prodPage;
       const blog = await handleBlogPublic(request, env, url, path);
       if (blog) return blog;
       return env.ASSETS.fetch(request);

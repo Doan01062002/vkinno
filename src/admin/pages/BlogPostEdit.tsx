@@ -75,6 +75,15 @@ export function BlogPostEdit() {
   const toast = useToast();
   const key = ['/blog/posts', id];
   const post = useQuery({ queryKey: key, queryFn: () => apiFetch<PostDetail>(`/blog/posts/${id}`) });
+  const catalogQuery = useQuery({
+    queryKey: ['/products', 'blog-picker'],
+    queryFn: () => apiFetch<{ items: { sku: string; name: string }[] }>('/products?page_size=100&is_active=1'),
+    retry: false,
+  });
+  const skuOptions =
+    catalogQuery.data?.items && catalogQuery.data.items.length > 0
+      ? catalogQuery.data.items.map((x) => ({ sku: x.sku, label: x.name }))
+      : BLOG_SKUS;
   const [form, setForm] = useState<FormState | null>(null);
   const [forceAsk, setForceAsk] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -360,16 +369,17 @@ export function BlogPostEdit() {
             </Field>
             <fieldset className="space-y-1.5">
               <legend className="text-sm font-medium text-fg">Sản phẩm hiện cạnh bài</legend>
-              {BLOG_SKUS.map((s) => (
-                <label key={s.sku} className="flex items-center gap-2 text-sm text-fg">
+              {skuOptions.map((s) => (
+                <label key={s.sku} className="flex items-start gap-2 text-sm text-fg">
                   <input
+                    className="mt-1 shrink-0"
                     type="checkbox"
                     checked={form.related_skus.includes(s.sku)}
                     onChange={(e) =>
                       set('related_skus', e.target.checked ? [...form.related_skus, s.sku].slice(0, 6) : form.related_skus.filter((x) => x !== s.sku))
                     }
                   />
-                  {s.label}
+                  <span className="line-clamp-2">{s.label}</span>
                 </label>
               ))}
             </fieldset>

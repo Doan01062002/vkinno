@@ -77,6 +77,7 @@ export const productInput = z.object({
   wholesale_price_vnd: vndSchema.nullish(),
   unit: z.string().trim().min(1).max(30).default('chai'),
   category: z.string().trim().max(100).default(''),
+  brand: z.string().trim().max(100).default('VKINNO'),
   min_stock: z.number().int().nonnegative().default(10),
   shelf_label: z.string().trim().max(100).default(''),
   is_active: flag.default(1),
@@ -93,7 +94,14 @@ export const productInput = z.object({
       }
     }, 'gallery_json phải là mảng JSON')
     .default('[]'),
+  short_description: z.string().trim().max(600).default(''),
   description: z.string().max(5000).default(''),
+  dwell_time_note: z.string().trim().max(1500).default(''),
+  prohibited_surfaces: z.string().trim().max(1500).default(''),
+  safety_notes: z.string().trim().max(1500).default(''),
+  volume_ml: z.number().int().nonnegative().default(0),
+  seo_title: z.string().trim().max(160).default(''),
+  meta_description: z.string().trim().max(320).default(''),
   batch_code: z.string().trim().max(64).default(''),
   expiry_date: z
     .string()

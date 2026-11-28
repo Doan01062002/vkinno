@@ -1,6 +1,7 @@
 // Route công khai của cẩm nang: /cam-nang, /cam-nang/:slug, /sitemap-cam-nang.xml, /robots.txt, /vk-khung/*.
 import type { Env } from '../lib/env';
 import { readSession } from '../admin/auth';
+import { loadResolvedCatalog } from '../lib/catalog';
 import {
   BLOG_PATH,
   PAGE_SIZE,
@@ -94,8 +95,17 @@ async function servePost(request: Request, env: Env, url: URL, slug: string): Pr
   }
   const shell = await loadShell(env, url, 'bai-viet');
   if (!shell) return shellMissing();
-  const settings = await readBlogSettings(env.DB);
-  const body = renderPostBody(post, { author: settings.author, related: await related(env.DB, post), preview });
+  const [settings, rel, catalog] = await Promise.all([
+    readBlogSettings(env.DB),
+    related(env.DB, post),
+    loadResolvedCatalog(env.DB),
+  ]);
+  const body = renderPostBody(post, {
+    author: settings.author,
+    related: rel,
+    preview,
+    catalogProducts: catalog.products,
+  });
   const html = fillShell(shell, {
     title: post.seo_title || post.title,
     description: fallbackDescription(post),

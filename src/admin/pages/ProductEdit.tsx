@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Controller, useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
+import { ExternalLink } from 'lucide-react';
 import { Button, buttonClass } from '../components/Button';
 import { Field, inputClass } from '../components/Field';
 import { MoneyInput } from '../components/MoneyInput';
@@ -12,6 +13,12 @@ import { formatNumber, formatVnd } from '../lib/format';
 import { BomEditor, type BomRow } from './products/BomEditor';
 import { ImageUploader } from './products/ImageUploader';
 
+const CATEGORY_PRESETS = [
+  'Tẩy Rửa Gia Đình & Pin Mặt Trời',
+  'Chăm Sóc Kính & Ô Tô',
+  'Dụng Cụ & Bình Xịt PET',
+];
+
 interface ProductDetail {
   sku: string;
   name: string;
@@ -21,19 +28,27 @@ interface ProductDetail {
   wholesale_price_vnd: number | null;
   unit: string;
   category: string;
+  brand?: string;
   min_stock: number;
   shelf_label: string;
   is_active: number;
   is_combo: number;
   image_url: string;
   gallery_json: string;
+  short_description?: string;
   description: string;
+  dwell_time_note?: string;
+  prohibited_surfaces?: string;
+  safety_notes?: string;
+  volume_ml?: number;
+  seo_title?: string;
+  meta_description?: string;
   batch_code: string;
   expiry_date: string;
   stock_qty: number;
   reserved_qty: number;
   available: number;
-  /** Chỉ có khi người xem là ADMIN. */
+  /** Chỉ có khi người xem là ADMIN hoặc có quyền costs.view. */
   cost_avg_vnd?: number;
   bom: BomRow[];
 }
@@ -47,13 +62,21 @@ interface FormValues {
   wholesale_price_vnd: number | null;
   unit: string;
   category: string;
+  brand: string;
   min_stock: number;
   shelf_label: string;
   is_active: boolean;
   is_combo: boolean;
   image_url: string;
   gallery: string;
+  short_description: string;
   description: string;
+  dwell_time_note: string;
+  prohibited_surfaces: string;
+  safety_notes: string;
+  volume_ml: number;
+  seo_title: string;
+  meta_description: string;
   batch_code: string;
   expiry_date: string;
 }
@@ -66,14 +89,22 @@ const EMPTY: FormValues = {
   listed_price_vnd: null,
   wholesale_price_vnd: null,
   unit: 'chai',
-  category: '',
+  category: CATEGORY_PRESETS[0],
+  brand: 'VKINNO',
   min_stock: 10,
   shelf_label: '',
   is_active: true,
   is_combo: false,
   image_url: '',
   gallery: '',
+  short_description: '',
   description: '',
+  dwell_time_note: '',
+  prohibited_surfaces: '',
+  safety_notes: '',
+  volume_ml: 0,
+  seo_title: '',
+  meta_description: '',
   batch_code: '',
   expiry_date: '',
 };
@@ -106,13 +137,21 @@ const toValues = (p: ProductDetail): FormValues => ({
   wholesale_price_vnd: p.wholesale_price_vnd,
   unit: p.unit,
   category: p.category,
+  brand: p.brand || 'VKINNO',
   min_stock: p.min_stock,
   shelf_label: p.shelf_label,
   is_active: p.is_active === 1,
   is_combo: p.is_combo === 1,
   image_url: p.image_url,
   gallery: parseGallery(p.gallery_json),
+  short_description: p.short_description ?? '',
   description: p.description,
+  dwell_time_note: p.dwell_time_note ?? '',
+  prohibited_surfaces: p.prohibited_surfaces ?? '',
+  safety_notes: p.safety_notes ?? '',
+  volume_ml: p.volume_ml ?? 0,
+  seo_title: p.seo_title ?? '',
+  meta_description: p.meta_description ?? '',
   batch_code: p.batch_code,
   expiry_date: p.expiry_date,
 });
@@ -131,13 +170,21 @@ function toBody(v: FormValues, creating: boolean) {
     wholesale_price_vnd: v.wholesale_price_vnd,
     unit: v.unit.trim(),
     category: v.category.trim(),
+    brand: v.brand.trim() || 'VKINNO',
     min_stock: v.min_stock,
     shelf_label: v.shelf_label.trim(),
     is_active: v.is_active ? 1 : 0,
     is_combo: v.is_combo ? 1 : 0,
     image_url: v.image_url.trim(),
     gallery_json: JSON.stringify(gallery),
+    short_description: v.short_description.trim(),
     description: v.description,
+    dwell_time_note: v.dwell_time_note.trim(),
+    prohibited_surfaces: v.prohibited_surfaces.trim(),
+    safety_notes: v.safety_notes.trim(),
+    volume_ml: Number.isFinite(Number(v.volume_ml)) && Number(v.volume_ml) >= 0 ? Math.trunc(Number(v.volume_ml)) : 0,
+    seo_title: v.seo_title.trim(),
+    meta_description: v.meta_description.trim(),
     batch_code: v.batch_code.trim(),
     expiry_date: v.expiry_date,
   };
@@ -202,9 +249,21 @@ function ProductForm({ product }: { product?: ProductDetail }) {
         title={creating ? 'Thêm sản phẩm' : product.name}
         description={creating ? undefined : `SKU ${product.sku}`}
         actions={
-          <Link to="/san-pham" className={buttonClass('secondary')}>
-            Quay lại danh sách
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {!creating && (
+              <a
+                href={`/san-pham/${encodeURIComponent(product.slug)}`}
+                target="_blank"
+                rel="noopener"
+                className={buttonClass('secondary')}
+              >
+                <ExternalLink size={16} aria-hidden /> Xem trên web
+              </a>
+            )}
+            <Link to="/san-pham" className={buttonClass('secondary')}>
+              Quay lại danh sách
+            </Link>
+          </div>
         }
       />
       <div className="space-y-4">
@@ -282,8 +341,26 @@ function ProductForm({ product }: { product?: ProductDetail }) {
                 })}
               />
             </Field>
-            <Field label="Danh mục" htmlFor="p-category" error={errors.category?.message}>
-              <input id="p-category" className={inputClass} {...register('category')} />
+            <Field label="Danh mục" htmlFor="p-category" error={errors.category?.message} hint="Chọn gợi ý chuẩn hoặc nhập danh mục mới.">
+              <input id="p-category" list="vk-category-options" className={inputClass} {...register('category')} />
+              <datalist id="vk-category-options">
+                {CATEGORY_PRESETS.map((c) => (
+                  <option key={c} value={c} />
+                ))}
+              </datalist>
+            </Field>
+            <Field label="Nhãn hiệu" htmlFor="p-brand" error={errors.brand?.message}>
+              <input id="p-brand" className={inputClass} {...register('brand')} />
+            </Field>
+            <Field label="Dung tích (ml)" htmlFor="p-volume" error={errors.volume_ml?.message} hint="VD: 500 hoặc 5000 (0 nếu không áp dụng).">
+              <input
+                id="p-volume"
+                type="number"
+                min={0}
+                step={1}
+                className={inputClass}
+                {...register('volume_ml', { valueAsNumber: true })}
+              />
             </Field>
             <Field label="Giá bán lẻ" htmlFor="p-price" required error={errors.price_vnd?.message}>
               <Controller
@@ -345,9 +422,38 @@ function ProductForm({ product }: { product?: ProductDetail }) {
             </Field>
           </div>
 
-          <Field label="Mô tả" htmlFor="p-desc" error={errors.description?.message}>
+          <Field label="Mô tả ngắn (hiển thị ngay dưới tên trên web)" htmlFor="p-short-desc" error={errors.short_description?.message}>
+            <textarea id="p-short-desc" rows={2} className={inputClass} {...register('short_description')} />
+          </Field>
+
+          <Field label="Mô tả chi tiết" htmlFor="p-desc" error={errors.description?.message}>
             <textarea id="p-desc" rows={4} className={inputClass} {...register('description')} />
           </Field>
+
+          <details className="rounded-xl border border-line bg-subtle/40 p-3.5">
+            <summary className="cursor-pointer text-sm font-semibold text-fg">
+              Thông số an toàn hóa chất &amp; SEO trên trang chi tiết sản phẩm
+            </summary>
+            <div className="mt-3 space-y-3">
+              <Field label="Lưu ý thời gian chờ ủ" htmlFor="p-dwell" error={errors.dwell_time_note?.message}>
+                <textarea id="p-dwell" rows={2} className={inputClass} {...register('dwell_time_note')} />
+              </Field>
+              <Field label="Bề mặt kỵ dùng" htmlFor="p-prohibited" error={errors.prohibited_surfaces?.message}>
+                <textarea id="p-prohibited" rows={2} className={inputClass} {...register('prohibited_surfaces')} />
+              </Field>
+              <Field label="An toàn & Bảo quản" htmlFor="p-safety" error={errors.safety_notes?.message}>
+                <textarea id="p-safety" rows={2} className={inputClass} {...register('safety_notes')} />
+              </Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="SEO Title tuỳ chỉnh" htmlFor="p-seo-title" error={errors.seo_title?.message}>
+                  <input id="p-seo-title" className={inputClass} {...register('seo_title')} />
+                </Field>
+                <Field label="Meta Description tuỳ chỉnh" htmlFor="p-meta-desc" error={errors.meta_description?.message}>
+                  <input id="p-meta-desc" className={inputClass} {...register('meta_description')} />
+                </Field>
+              </div>
+            </div>
+          </details>
 
           <Field label="Ảnh sản phẩm" error={errors.image_url?.message}>
             <ImageUploader value={imageUrl} onChange={(url) => setValue('image_url', url, { shouldDirty: true })} />

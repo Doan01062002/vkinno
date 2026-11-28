@@ -46,6 +46,10 @@ export interface Product {
   demo_video?: DemoVideoData;
   bom_skus?: string[];
   image_url: string;
+  gallery?: string[];
+  short_description?: string;
+  description?: string;
+  benefits?: string[];
   volume_ml: number;
   packaging: Packaging;
   ingredients: string[];

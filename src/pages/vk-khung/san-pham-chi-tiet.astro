@@ -1,0 +1,146 @@
+---
+// Khung trang Chi tiết sản phẩm (/san-pham/:slug) do Worker (worker/products-public.ts) điền dữ liệu sống từ SQLite.
+// Truy cập trực tiếp /vk-khung/* trả 404.
+import Layout from "../../layouts/Layout.astro";
+const schema = "__VK_SCHEMA__" as unknown as Record<string, unknown>;
+---
+
+<Layout
+  title="__VK_TITLE__VKINNO"
+  description="__VK_DESC__"
+  ogImage="https://vkinno.vn/__VK_IMAGE__"
+  canonicalUrl="https://vkinno.vn/__VK_CANONICAL__"
+  type="product"
+  schemaData={schema}
+  hideFloatingZaloOnMobile={true}
+>
+  <style>
+    @media (max-width: 1023px) {
+      #mobile-bottom-nav {
+        display: none !important;
+      }
+    }
+  </style>
+  <Fragment set:html="<!--__VK_BODY__-->" />
+</Layout>
+
+<script>
+  interface PdpData {
+    sku: string;
+    name: string;
+    slug: string;
+    price_vnd: number;
+    image_url: string;
+    is_active: number;
+  }
+
+  let pdp: PdpData | null = null;
+  try {
+    const el = document.getElementById("vk-pdp-data");
+    if (el?.textContent) pdp = JSON.parse(el.textContent) as PdpData;
+  } catch {}
+
+  let qty = 1;
+  const qtyInput = document.getElementById("qty-input") as HTMLInputElement | null;
+  const qtyMinus = document.getElementById("qty-minus");
+  const qtyPlus = document.getElementById("qty-plus");
+  const mainImg = document.getElementById("main-gallery-img") as HTMLImageElement | null;
+
+  document.querySelectorAll<HTMLButtonElement>(".thumb-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const url = btn.getAttribute("data-img-url");
+      if (url && mainImg) mainImg.setAttribute("src", url);
+      document.querySelectorAll(".thumb-btn").forEach((b) => b.classList.remove("border-[#FF8A15]"));
+      btn.classList.add("border-[#FF8A15]");
+    });
+  });
+
+  qtyMinus?.addEventListener("click", () => {
+    if (qty > 1) {
+      qty -= 1;
+      if (qtyInput) qtyInput.value = String(qty);
+    }
+  });
+
+  qtyPlus?.addEventListener("click", () => {
+    qty += 1;
+    if (qtyInput) qtyInput.value = String(qty);
+  });
+
+  const tabDescBtn = document.getElementById("tab-desc-btn");
+  const tabSpecsBtn = document.getElementById("tab-specs-btn");
+  const tabDescContent = document.getElementById("tab-desc-content");
+  const tabSpecsContent = document.getElementById("tab-specs-content");
+
+  tabDescBtn?.addEventListener("click", () => {
+    tabDescBtn.className = "min-h-11 pb-3 text-xs sm:text-sm font-extrabold uppercase tracking-wider text-[#1E2B6B] border-b-2 border-[#FF8A15] cursor-pointer";
+    if (tabSpecsBtn) tabSpecsBtn.className = "min-h-11 pb-3 text-xs sm:text-sm font-bold uppercase tracking-wider text-[#64748B] hover:text-[#0F172A] cursor-pointer";
+    tabDescContent?.classList.remove("hidden");
+    tabSpecsContent?.classList.add("hidden");
+  });
+
+  tabSpecsBtn?.addEventListener("click", () => {
+    tabSpecsBtn.className = "min-h-11 pb-3 text-xs sm:text-sm font-extrabold uppercase tracking-wider text-[#1E2B6B] border-b-2 border-[#FF8A15] cursor-pointer";
+    if (tabDescBtn) tabDescBtn.className = "min-h-11 pb-3 text-xs sm:text-sm font-bold uppercase tracking-wider text-[#64748B] hover:text-[#0F172A] cursor-pointer";
+    tabSpecsContent?.classList.remove("hidden");
+    tabDescContent?.classList.add("hidden");
+  });
+
+  function resolvePdpItem() {
+    if (!pdp) return null;
+    const cat = ((window as any).vkinnoCatalog || []) as PdpData[];
+    return cat.find((c) => c.sku === pdp!.sku) || pdp;
+  }
+
+  function doAddToCart() {
+    const item = resolvePdpItem();
+    if (!item || item.is_active === 0) return;
+    if (typeof (window as any).vkinnoAddToCart === "function") {
+      (window as any).vkinnoAddToCart(item.name, item.price_vnd, item.image_url, item.slug, qty, item.sku);
+    }
+  }
+
+  function doBuyNow() {
+    const item = resolvePdpItem();
+    if (!item || item.is_active === 0) return;
+    doAddToCart();
+    window.location.href = "/thanh-toan";
+  }
+
+  document.getElementById("btn-add-to-cart")?.addEventListener("click", doAddToCart);
+  document.getElementById("btn-mobile-sticky-add")?.addEventListener("click", doAddToCart);
+  document.getElementById("btn-buy-now")?.addEventListener("click", doBuyNow);
+  document.getElementById("btn-mobile-sticky-buy")?.addEventListener("click", doBuyNow);
+
+  document.getElementById("btn-upsell-bundle-199k")?.addEventListener("click", () => {
+    if (typeof (window as any).vkinnoApplyBo3ToanGia === "function") {
+      (window as any).vkinnoApplyBo3ToanGia();
+      window.location.href = "/thanh-toan";
+    }
+  });
+
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.querySelectorAll<HTMLElement>("[data-demo-video]").forEach((box) => {
+    const video = box.querySelector<HTMLVideoElement>("video");
+    const playBtn = box.querySelector<HTMLButtonElement>("[data-demo-play]");
+    const fullBtn = box.querySelector<HTMLButtonElement>("[data-demo-full]");
+    if (!video) return;
+    let full = false;
+    const playShort = () => {
+      if (full) return;
+      if (!video.src) video.src = video.dataset.short || "";
+      video.play().then(() => playBtn?.classList.add("hidden")).catch(() => playBtn?.classList.remove("hidden"));
+    };
+    playBtn?.addEventListener("click", () => (full ? video.play() : playShort()));
+    fullBtn?.addEventListener("click", () => {
+      full = true;
+      video.src = video.dataset.full || "";
+      video.loop = false;
+      video.muted = false;
+      video.controls = true;
+      playBtn?.classList.add("hidden");
+      video.play().catch(() => {});
+      video.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+    });
+  });
+</script>

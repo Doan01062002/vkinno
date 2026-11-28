@@ -20,7 +20,7 @@ const leadId = (params: Record<string, string>) => {
 
 const STOREFRONT_PAGES = [
   { path: '/', label: 'Trang chủ', role: 'Trang chính giới thiệu & sản phẩm bán chạy' },
-  { path: '/san-pham', label: 'Cửa hàng', role: 'Danh mục 9 sản phẩm, lọc giá & thêm giỏ hàng' },
+  { path: '/san-pham', label: 'Cửa hàng', role: 'Danh mục sản phẩm đồng bộ Admin, lọc giá & thêm giỏ hàng' },
   { path: '/giai-phap-gara', label: 'Sỉ Gara & Solar', role: 'Bảng giá sỉ 20–40% & form nhận báo giá B2B' },
   { path: '/bossman-creator', label: 'Bossman KOC', role: 'Đăng ký KOC nhận mẫu dùng thử & affiliate' },
   { path: '/cam-nang', label: 'Cẩm nang kỹ thuật', role: 'Hệ thống bài SEO/GEO & viết bài AI tự động' },
@@ -36,6 +36,7 @@ const SEO_ENDPOINTS = [
   { path: '/robots.txt', label: 'Robots.txt (mở AI Search)' },
   { path: '/sitemap-index.xml', label: 'Sitemap tổng' },
   { path: '/sitemap-0.xml', label: 'Sitemap trang tĩnh & sản phẩm' },
+  { path: '/sitemap-san-pham.xml', label: 'Sitemap sản phẩm đồng bộ Admin' },
   { path: '/sitemap-cam-nang.xml', label: 'Sitemap bài Cẩm nang' },
   { path: '/api/products', label: 'API đồng bộ giá & tồn sản phẩm' },
   { path: '/api/site-config', label: 'API cấu hình hiển thị trang web' },

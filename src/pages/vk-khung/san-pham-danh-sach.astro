@@ -1,0 +1,252 @@
+---
+// Khung trang danh sách Cửa hàng (/san-pham) do Worker (worker/products-public.ts) điền dữ liệu sống từ SQLite.
+// Truy cập trực tiếp /vk-khung/* trả 404.
+import Layout from "../../layouts/Layout.astro";
+const schema = "__VK_SCHEMA__" as unknown as Record<string, unknown>;
+---
+
+<Layout
+  title="__VK_TITLE__VKINNO"
+  description="__VK_DESC__"
+  ogImage="https://vkinno.vn/__VK_IMAGE__"
+  canonicalUrl="https://vkinno.vn/__VK_CANONICAL__"
+  type="website"
+  schemaData={schema}
+>
+  <Fragment set:html="<!--__VK_BODY__-->" />
+</Layout>
+
+<script>
+  const urlParams = new URLSearchParams(window.location.search);
+  const rawCatParam = (urlParams.get("category") || "").trim();
+  const LEGACY_CAT_NAMES: Record<string, string> = {
+    "1": "tẩy rửa gia đình & pin mặt trời",
+    "2": "dụng cụ & bình xịt pet",
+    "3": "chăm sóc kính & ô tô",
+  };
+  let activeCatId = /^\d+$/.test(rawCatParam) ? parseInt(rawCatParam, 10) : 0;
+  let activeCatName = LEGACY_CAT_NAMES[rawCatParam] || (activeCatId === 0 ? rawCatParam.toLowerCase() : "");
+  const searchQuery = (urlParams.get("search") || urlParams.get("q") || "").toLowerCase().trim();
+
+  const searchInput = document.getElementById("sidebar-search-input") as HTMLInputElement | null;
+  const brandSelect = document.getElementById("brand-select") as HTMLSelectElement | null;
+  const sortSelect = document.getElementById("sort-select") as HTMLSelectElement | null;
+  const priceMin = document.getElementById("price-min") as HTMLInputElement | null;
+  const priceMax = document.getElementById("price-max") as HTMLInputElement | null;
+  const applyPriceBtn = document.getElementById("btn-apply-price");
+  const resetBtn = document.getElementById("reset-filters-btn");
+  const countDisplay = document.getElementById("product-count-display");
+  const noProductsMsg = document.getElementById("no-products-msg");
+  const grid = document.getElementById("products-catalog-grid");
+  const items = document.querySelectorAll<HTMLElement>(".store-product-item");
+  const catButtons = document.querySelectorAll<HTMLButtonElement>(".cat-filter-btn");
+
+  const mobileDrawer = document.getElementById("mobile-filter-drawer");
+  const mobileContent = document.getElementById("mobile-filter-content");
+  const mobileTrigger = document.getElementById("btn-mobile-filter-trigger");
+  const mobileClose = document.getElementById("mobile-filter-close");
+  const mobileApplyClose = document.getElementById("btn-mobile-apply-filters-close");
+  const mobileReset = document.getElementById("btn-mobile-reset-filters");
+  const mobileSearchInput = document.getElementById("mobile-filter-search") as HTMLInputElement | null;
+  const mobileBrandSelect = document.getElementById("mobile-filter-brand") as HTMLSelectElement | null;
+  const mobilePriceMin = document.getElementById("mobile-price-min") as HTMLInputElement | null;
+  const mobilePriceMax = document.getElementById("mobile-price-max") as HTMLInputElement | null;
+  const mobileCatButtons = document.querySelectorAll<HTMLButtonElement>(".mobile-cat-btn");
+
+  if (searchQuery && searchInput) searchInput.value = searchQuery;
+  if (searchQuery && mobileSearchInput) mobileSearchInput.value = searchQuery;
+
+  function applyFilters() {
+    let visibleCount = 0;
+    const query = (mobileSearchInput?.value || searchInput?.value || "").toLowerCase().trim();
+    const brand = mobileBrandSelect?.value || brandSelect?.value || "";
+    const minP = parseFloat(mobilePriceMin?.value || priceMin?.value || "0") || 0;
+    const maxP = parseFloat(mobilePriceMax?.value || priceMax?.value || "999999999") || 999999999;
+
+    items.forEach((item) => {
+      const catId = parseInt(item.dataset.category || "0", 10);
+      const catName = (item.dataset.categoryName || "").toLowerCase();
+      const itBrand = item.dataset.brand || "";
+      const itPrice = parseFloat(item.dataset.price || "0");
+      const itName = item.dataset.name || "";
+      const itSku = item.dataset.sku || "";
+
+      const matchCat =
+        (!activeCatName && activeCatId === 0) ||
+        (activeCatName ? catName === activeCatName : catId === activeCatId);
+      const matchBrand = !brand || itBrand === brand;
+      const matchPrice = itPrice >= minP && itPrice <= maxP;
+      const matchQuery = !query || itName.includes(query) || itSku.includes(query) || catName.includes(query);
+
+      if (matchCat && matchBrand && matchPrice && matchQuery) {
+        item.style.display = "";
+        visibleCount++;
+      } else {
+        item.style.display = "none";
+      }
+    });
+
+    if (countDisplay) countDisplay.textContent = String(visibleCount);
+    if (noProductsMsg && grid) {
+      if (visibleCount === 0) {
+        noProductsMsg.classList.remove("hidden");
+        grid.classList.add("hidden");
+      } else {
+        noProductsMsg.classList.add("hidden");
+        grid.classList.remove("hidden");
+      }
+    }
+
+    const isBtnActive = (btn: HTMLButtonElement) => {
+      const bName = (btn.dataset.catName || "").toLowerCase();
+      const bId = parseInt(btn.dataset.catId || "0", 10);
+      if (!activeCatName && activeCatId === 0) return bId === 0 && !bName;
+      return activeCatName ? bName === activeCatName : bId === activeCatId;
+    };
+
+    catButtons.forEach((btn) => {
+      if (isBtnActive(btn)) {
+        btn.classList.add("bg-[#FFF7ED]", "text-[#A84B00]", "border-l-3", "border-[#FF8A15]", "font-extrabold");
+        btn.classList.remove("text-[#475569]");
+      } else {
+        btn.classList.remove("bg-[#FFF7ED]", "text-[#A84B00]", "border-l-3", "border-[#FF8A15]", "font-extrabold");
+        btn.classList.add("text-[#475569]");
+      }
+    });
+
+    mobileCatButtons.forEach((btn) => {
+      if (isBtnActive(btn)) {
+        btn.classList.add("text-[#A84B00]", "font-extrabold");
+        btn.classList.remove("text-[#475569]");
+      } else {
+        btn.classList.remove("text-[#A84B00]", "font-extrabold");
+        btn.classList.add("text-[#475569]");
+      }
+    });
+
+    const activeBadge = document.getElementById("active-cat-badge");
+    let activeFilterCount = 0;
+    if (activeCatId !== 0 || activeCatName) activeFilterCount++;
+    if (brand) activeFilterCount++;
+    if (minP > 0 || maxP < 999999999) activeFilterCount++;
+    if (query) activeFilterCount++;
+
+    if (activeBadge) {
+      if (activeFilterCount > 0) {
+        activeBadge.textContent = String(activeFilterCount);
+        activeBadge.classList.remove("hidden");
+      } else {
+        activeBadge.classList.add("hidden");
+      }
+    }
+  }
+
+  catButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeCatId = parseInt(btn.dataset.catId || "0", 10);
+      activeCatName = (btn.dataset.catName || "").toLowerCase();
+      applyFilters();
+    });
+  });
+
+  searchInput?.addEventListener("input", applyFilters);
+  document.getElementById("sidebar-search-btn")?.addEventListener("click", applyFilters);
+  brandSelect?.addEventListener("change", applyFilters);
+  applyPriceBtn?.addEventListener("click", applyFilters);
+
+  resetBtn?.addEventListener("click", () => {
+    activeCatId = 0;
+    activeCatName = "";
+    if (searchInput) searchInput.value = "";
+    if (brandSelect) brandSelect.value = "";
+    if (priceMin) priceMin.value = "";
+    if (priceMax) priceMax.value = "";
+    applyFilters();
+  });
+
+  sortSelect?.addEventListener("change", () => {
+    const val = sortSelect.value;
+    if (!grid) return;
+    const itemArray = Array.from(items);
+    itemArray.sort((a, b) => {
+      const pA = parseFloat(a.dataset.price || "0");
+      const pB = parseFloat(b.dataset.price || "0");
+      const nA = a.dataset.name || "";
+      const nB = b.dataset.name || "";
+      if (val === "price-asc") return pA - pB;
+      if (val === "price-desc") return pB - pA;
+      if (val === "name-asc") return nA.localeCompare(nB, "vi");
+      return 0;
+    });
+    itemArray.forEach((it) => grid.appendChild(it));
+  });
+
+  function openMobileFilter() {
+    if (!mobileDrawer || !mobileContent) return;
+    mobileDrawer.classList.remove("hidden");
+    requestAnimationFrame(() => {
+      mobileDrawer.classList.remove("opacity-0");
+      mobileContent.classList.remove("translate-x-full");
+    });
+    document.documentElement.style.overflow = "hidden";
+  }
+
+  function closeMobileFilter() {
+    if (!mobileDrawer || !mobileContent) return;
+    mobileDrawer.classList.add("opacity-0");
+    mobileContent.classList.add("translate-x-full");
+    setTimeout(() => {
+      mobileDrawer.classList.add("hidden");
+      document.documentElement.style.overflow = "";
+    }, 300);
+  }
+
+  mobileTrigger?.addEventListener("click", openMobileFilter);
+  mobileClose?.addEventListener("click", closeMobileFilter);
+  mobileDrawer?.addEventListener("click", (e) => {
+    if (e.target === mobileDrawer) closeMobileFilter();
+  });
+
+  mobileCatButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeCatId = parseInt(btn.dataset.catId || "0", 10);
+      activeCatName = (btn.dataset.catName || "").toLowerCase();
+      applyFilters();
+      closeMobileFilter();
+    });
+  });
+
+  mobileSearchInput?.addEventListener("input", () => {
+    if (searchInput) searchInput.value = mobileSearchInput.value;
+    applyFilters();
+  });
+
+  mobileBrandSelect?.addEventListener("change", () => {
+    if (brandSelect) brandSelect.value = mobileBrandSelect.value;
+    applyFilters();
+  });
+
+  mobileApplyClose?.addEventListener("click", () => {
+    if (priceMin && mobilePriceMin) priceMin.value = mobilePriceMin.value;
+    if (priceMax && mobilePriceMax) priceMax.value = mobilePriceMax.value;
+    applyFilters();
+    closeMobileFilter();
+  });
+
+  mobileReset?.addEventListener("click", () => {
+    activeCatId = 0;
+    activeCatName = "";
+    if (searchInput) searchInput.value = "";
+    if (mobileSearchInput) mobileSearchInput.value = "";
+    if (brandSelect) brandSelect.value = "";
+    if (mobileBrandSelect) mobileBrandSelect.value = "";
+    if (priceMin) priceMin.value = "";
+    if (mobilePriceMin) mobilePriceMin.value = "";
+    if (priceMax) priceMax.value = "";
+    if (mobilePriceMax) mobilePriceMax.value = "";
+    applyFilters();
+    closeMobileFilter();
+  });
+
+  applyFilters();
+</script>

@@ -174,7 +174,7 @@ const homeCategories = DEFAULT_HOME_CATEGORIES;
                 <p class="mt-1 text-sm text-slate-600">{bo3Items.map((i) => i.label).join(" + ")}</p>
               </div>
               <p class="shrink-0 text-right">
-                <span class="block font-montserrat text-2xl sm:text-[1.75rem] font-extrabold text-[#C2410C] tabular-nums">{vnd(bo3Total)}</span>
+                <span id="home-bo3-price" class="block font-montserrat text-2xl sm:text-[1.75rem] font-extrabold text-[#C2410C] tabular-nums">{vnd(bo3Total)}</span>
                 <span id="home-intro-ship-note" class="block text-xs font-semibold text-emerald-700">Miễn phí ship {vnd(SITE_CONFIG.flatShippingFeeVnd)}</span>
               </p>
             </div>
@@ -190,17 +190,18 @@ const homeCategories = DEFAULT_HOME_CATEGORIES;
 
           {comboDoi && (
             <a
+              id="home-combo-doi-link"
               href={`/san-pham/${comboDoi.slug}`}
               class="group flex items-center justify-between gap-4 rounded-2xl border border-white/15 bg-white/[0.07] p-5 hover:bg-white/[0.12] transition-colors"
             >
               <div class="min-w-0">
-                <p class="font-montserrat text-base sm:text-lg font-extrabold text-white">Combo Đôi Nhà Sạch</p>
+                <p id="home-combo-doi-name" class="font-montserrat text-base sm:text-lg font-extrabold text-white">Combo Đôi Nhà Sạch</p>
                 <p class="mt-0.5 text-sm text-slate-300">Tẩy cặn canxi + Tẩy dầu mỡ</p>
               </div>
               <div class="flex shrink-0 items-center gap-3">
                 <p class="text-right">
-                  <span class="block font-montserrat text-xl font-extrabold text-white tabular-nums">{vnd(comboDoi.price_vnd)}</span>
-                  {comboSaving > 0 && <span class="block text-xs font-semibold text-[#FFB15C]">Tiết kiệm {vnd(comboSaving)}</span>}
+                  <span id="home-combo-doi-price" class="block font-montserrat text-xl font-extrabold text-white tabular-nums">{vnd(comboDoi.price_vnd)}</span>
+                  {comboSaving > 0 && <span id="home-combo-doi-saving" class="block text-xs font-semibold text-[#FFB15C]">Tiết kiệm {vnd(comboSaving)}</span>}
                 </p>
                 <Icon name="arrow-right" class="text-lg text-white/70 transition-transform group-hover:translate-x-0.5" />
               </div>
@@ -228,7 +229,7 @@ const homeCategories = DEFAULT_HOME_CATEGORIES;
           </h2>
           <div class="w-16 h-1 bg-[#FF8A15] rounded"></div>
           <p class="text-sm text-[#475569] font-medium max-w-lg">
-            9 sản phẩm chuẩn hóa từ kho VKINNO Hoài Đức — đầy đủ hướng dẫn ủ hóa chất và cảnh báo bề mặt rõ ràng
+            <span data-live-catalog-count>9</span> sản phẩm chuẩn hóa từ kho VKINNO Hoài Đức — đầy đủ hướng dẫn ủ hóa chất và cảnh báo bề mặt rõ ràng
           </p>
         </div>
 
@@ -268,14 +269,16 @@ const homeCategories = DEFAULT_HOME_CATEGORIES;
             Sản phẩm bán chạy tại kho
           </h2>
           <a class="text-xs sm:text-sm font-extrabold text-[#A84B00] hover:text-[#1E2B6B] uppercase tracking-wider flex items-center gap-1.5 min-h-11 transition-colors shrink-0" href="/san-pham">
-            <span>Xem tất cả 9 mã</span>
+            <span>Xem tất cả <span data-live-catalog-count>9</span> mã</span>
             <Icon name="move-right" />
           </a>
         </div>
 
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+        <div id="home-bestsellers-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
           {bestsellers.map((product) => (
-            <ProductCard product={product!} />
+            <div data-home-product-sku={product!.sku}>
+              <ProductCard product={product!} />
+            </div>
           ))}
         </div>
       </div>
@@ -355,9 +358,11 @@ const homeCategories = DEFAULT_HOME_CATEGORIES;
           </a>
         </div>
 
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+        <div id="home-newarrivals-grid" class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
           {newArrivals.map((product) => (
-            <ProductCard product={product!} />
+            <div data-home-product-sku={product!.sku}>
+              <ProductCard product={product!} />
+            </div>
           ))}
         </div>
       </div>
@@ -660,7 +665,142 @@ const homeCategories = DEFAULT_HOME_CATEGORIES;
   heroWrap?.addEventListener("mouseleave", startAutoplay);
   startAutoplay();
 
-  // 1-Tap Add Bộ 3 Toàn Gia 199.000đ (Combo 145k + ClearWay 500ml 45k -> wait: 145k + 45k = 190k, OR Bossman 69k + Tẩy dầu mỡ 85k + ClearWay 45k = 199k!)
+  // 1-Tap Add Bộ 3 Toàn Gia & đồng bộ sản phẩm mới / ngừng bán trên trang chủ
+  function buildDynamicCard(lp: any): HTMLElement {
+    const wrap = document.createElement("div");
+    wrap.setAttribute("data-home-dynamic", lp.sku);
+    wrap.setAttribute("data-home-product-sku", lp.sku);
+
+    const art = document.createElement("article");
+    art.className = "group relative bg-white rounded-2xl overflow-hidden shadow-xs border border-slate-200 hover:border-[#FF8A15] hover:shadow-lg transition-all duration-200 flex flex-col justify-between";
+    const href = `/san-pham/${encodeURIComponent(String(lp.slug || ""))}`;
+    const disc =
+      Number(lp.listed_price_vnd) > Number(lp.price_vnd)
+        ? Math.round(((Number(lp.listed_price_vnd) - Number(lp.price_vnd)) / Number(lp.listed_price_vnd)) * 100)
+        : 0;
+
+    const top = document.createElement("div");
+    top.className = "relative";
+    if (disc > 0) {
+      const b = document.createElement("span");
+      b.className = "absolute top-3 left-3 bg-[#C81E1E] text-white text-xs font-extrabold px-2.5 py-1 rounded-full z-10 shadow-xs tabular-nums";
+      b.textContent = `-${disc}%`;
+      top.appendChild(b);
+    }
+    const imgLink = document.createElement("a");
+    imgLink.href = href;
+    imgLink.className = "block relative w-full aspect-square overflow-hidden bg-slate-50";
+    const img = document.createElement("img");
+    img.alt = String(lp.name || "");
+    img.src = String(lp.image_url || "/logo.png");
+    img.loading = "lazy";
+    img.width = 400;
+    img.height = 400;
+    img.className = "w-full h-full object-cover group-hover:scale-105 transition-transform duration-300";
+    imgLink.appendChild(img);
+    top.appendChild(imgLink);
+
+    const body = document.createElement("div");
+    body.className = "p-4 flex-grow flex flex-col justify-between space-y-3";
+    const head = document.createElement("div");
+    head.className = "space-y-1.5";
+    const meta = document.createElement("span");
+    meta.className = "text-xs font-bold text-[#A84B00] uppercase tracking-wide block";
+    meta.textContent = Number(lp.volume_ml || 0) >= 5000 ? `${lp.brand || "VKINNO"} · Can 5L VAT 8%` : String(lp.brand || "VKINNO");
+    const h3 = document.createElement("h3");
+    h3.className = "text-slate-900 font-display font-bold text-sm line-clamp-2 leading-snug";
+    const tLink = document.createElement("a");
+    tLink.href = href;
+    tLink.className = "hover:text-[#1E2B6B] transition-colors";
+    tLink.textContent = String(lp.name || "");
+    h3.appendChild(tLink);
+    head.append(meta, h3);
+
+    const foot = document.createElement("div");
+    foot.className = "pt-1 space-y-2.5";
+    const priceRow = document.createElement("div");
+    priceRow.className = "flex items-baseline gap-2 flex-wrap";
+    const pr = document.createElement("span");
+    pr.className = "text-[#C81E1E] font-display font-extrabold text-base sm:text-lg tabular-nums";
+    pr.textContent = `${Number(lp.price_vnd || 0).toLocaleString("vi-VN")} ₫`;
+    priceRow.appendChild(pr);
+    if (Number(lp.listed_price_vnd) > Number(lp.price_vnd)) {
+      const lpEl = document.createElement("span");
+      lpEl.className = "text-slate-500 line-through text-xs font-medium tabular-nums";
+      lpEl.textContent = `${Number(lp.listed_price_vnd).toLocaleString("vi-VN")} ₫`;
+      priceRow.appendChild(lpEl);
+    }
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.setAttribute("data-add-cart-btn", "");
+    btn.setAttribute("data-sku", String(lp.sku || ""));
+    btn.setAttribute("data-name", String(lp.name || ""));
+    btn.setAttribute("data-price", String(lp.price_vnd || 0));
+    btn.setAttribute("data-image", String(lp.image_url || "/logo.png"));
+    btn.setAttribute("data-slug", String(lp.slug || ""));
+    btn.className =
+      "w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#F3F6FC] hover:bg-[#FF8A15] text-[#1E2B6B] hover:text-[#0F1638] font-display font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer border border-slate-200 hover:border-[#FF8A15]";
+    btn.textContent = "+ Thêm vào giỏ";
+    foot.append(priceRow, btn);
+
+    body.append(head, foot);
+    art.append(top, body);
+    wrap.appendChild(art);
+    return wrap;
+  }
+
+  function applyHomepageCatalog(list: any[]) {
+    if (!Array.isArray(list)) return;
+    const bySku = new Map(list.map((p) => [p.sku, p]));
+
+    // 1. Ẩn/hiện các thẻ sản phẩm sẵn có trên trang chủ theo is_active
+    document.querySelectorAll<HTMLElement>("[data-home-product-sku]:not([data-home-dynamic])").forEach((el) => {
+      const sku = el.getAttribute("data-home-product-sku") || "";
+      const lp = bySku.get(sku);
+      if (lp) el.classList.toggle("hidden", lp.is_active === 0);
+    });
+
+    // 2. Cập nhật giá ưu đãi Bộ 3 Toàn Gia & Combo Đôi Nhà Sạch trên khối Intro
+    const bo3Skus = ["VK-BOSSMAN-DESCALER-500ML", "VK-DEGREASER-500ML", "VK-CLEARWAY-GLASSPRO-500ML"];
+    const bo3Sum = bo3Skus.reduce((s, k) => s + Number(bySku.get(k)?.price_vnd || 0), 0);
+    const bo3El = document.getElementById("home-bo3-price");
+    if (bo3El && bo3Sum > 0) bo3El.textContent = `${bo3Sum.toLocaleString("vi-VN")} ₫`;
+
+    const combo = bySku.get("VK-COMBO-BOSSMAN-VKINNO-500ML");
+    if (combo) {
+      const cLink = document.getElementById("home-combo-doi-link");
+      const cPrice = document.getElementById("home-combo-doi-price");
+      const cSaving = document.getElementById("home-combo-doi-saving");
+      if (cLink && combo.slug) cLink.setAttribute("href", `/san-pham/${combo.slug}`);
+      if (cPrice) cPrice.textContent = `${Number(combo.price_vnd).toLocaleString("vi-VN")} ₫`;
+      if (cSaving) {
+        const diff = Number(combo.listed_price_vnd || combo.price_vnd) - Number(combo.price_vnd);
+        cSaving.textContent = diff > 0 ? `Tiết kiệm ${diff.toLocaleString("vi-VN")} ₫` : "";
+        cSaving.classList.toggle("hidden", diff <= 0);
+      }
+    }
+
+    // 3. Hiển thị sản phẩm mới thêm từ Admin vào lưới dưới trang chủ
+    const arrivalsGrid = document.getElementById("home-newarrivals-grid");
+    if (arrivalsGrid) {
+      arrivalsGrid.querySelectorAll("[data-home-dynamic]").forEach((n) => n.remove());
+      const staticSkus = new Set(
+        Array.from(document.querySelectorAll("[data-home-product-sku]:not([data-home-dynamic])")).map((n) =>
+          n.getAttribute("data-home-product-sku"),
+        ),
+      );
+      list
+        .filter((p) => p.is_active === 1 && !staticSkus.has(p.sku))
+        .slice(0, 4)
+        .forEach((p) => arrivalsGrid.appendChild(buildDynamicCard(p)));
+    }
+  }
+
+  window.addEventListener("vkinno:catalog-synced", (ev: Event) => {
+    applyHomepageCatalog((ev as CustomEvent).detail);
+  });
+
   document.getElementById("btn-home-bundle-199k")?.addEventListener("click", () => {
     const addFn = (window as any).vkinnoAddToCart;
     if (typeof addFn === "function") {

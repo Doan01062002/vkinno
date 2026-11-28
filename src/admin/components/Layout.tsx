@@ -4,6 +4,7 @@ import { Link, matchPath, NavLink, Outlet, useLocation, useNavigate } from 'reac
 import { useLogout, useMe } from '../lib/auth';
 import { useTheme } from '../lib/theme';
 import { menuItem, ROUTES, visibleMenu } from '../routes';
+import { NotificationBell } from './NotificationBell';
 import { useToast } from './Toast';
 
 /** Tìm route đang mở để dựng breadcrumb: "Quản trị › Đơn hàng › Chi tiết đơn". */
@@ -160,6 +161,8 @@ export function Layout() {
               ))}
             </ol>
           </nav>
+
+          <NotificationBell />
 
           <button
             type="button"

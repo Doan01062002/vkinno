@@ -568,37 +568,116 @@ const ICON_SVG = {
           }
 
           let cartChanged = false;
+          const bySkuLive = new Map();
           data.products.forEach((lp) => {
-            const catItem = window.vkinnoCatalog.find((c) => c.sku === lp.sku);
-            if (catItem) {
+            bySkuLive.set(lp.sku, lp);
+            let catItem = window.vkinnoCatalog.find((c) => c.sku === lp.sku);
+            if (!catItem) {
+              catItem = {
+                id: lp.product_id,
+                sku: lp.sku,
+                name: lp.name,
+                slug: lp.slug,
+                price_vnd: lp.price_vnd,
+                listed_price_vnd: lp.listed_price_vnd,
+                wholesale_price_vnd: lp.wholesale_price_vnd ?? null,
+                image_url: lp.image_url,
+                category_name: lp.category_name || lp.category || "",
+                brand: lp.brand || "VKINNO",
+                unit: lp.unit || "chai",
+                is_combo: lp.is_combo === 1,
+                is_active: lp.is_active,
+                available_stock: lp.available_stock,
+              };
+              window.vkinnoCatalog.push(catItem);
+            } else {
+              catItem.name = lp.name;
+              catItem.slug = lp.slug;
               catItem.price_vnd = lp.price_vnd;
               catItem.listed_price_vnd = lp.listed_price_vnd;
+              catItem.wholesale_price_vnd = lp.wholesale_price_vnd ?? null;
+              catItem.image_url = lp.image_url || catItem.image_url;
+              catItem.category_name = lp.category_name || lp.category || catItem.category_name;
+              catItem.brand = lp.brand || catItem.brand;
+              catItem.unit = lp.unit || catItem.unit;
+              catItem.is_combo = lp.is_combo === 1;
+              catItem.is_active = lp.is_active;
               catItem.available_stock = lp.available_stock;
             }
+
+            const discPct =
+              Number(lp.listed_price_vnd) > Number(lp.price_vnd)
+                ? Math.round(((Number(lp.listed_price_vnd) - Number(lp.price_vnd)) / Number(lp.listed_price_vnd)) * 100)
+                : 0;
+
             document.querySelectorAll(`[data-live-price="${lp.sku}"]`).forEach((el) => {
               el.textContent = Number(lp.price_vnd).toLocaleString("vi-VN") + " ₫";
             });
             document.querySelectorAll(`[data-live-listed="${lp.sku}"]`).forEach((el) => {
               el.textContent = Number(lp.listed_price_vnd).toLocaleString("vi-VN") + " ₫";
+              el.classList.toggle("hidden", Number(lp.listed_price_vnd) <= Number(lp.price_vnd));
+            });
+            document.querySelectorAll(`[data-live-discount="${lp.sku}"]`).forEach((el) => {
+              const isPdp = (el.textContent || "").includes("Tiết kiệm");
+              el.textContent = isPdp ? `Tiết kiệm -${discPct}%` : `-${discPct}%`;
+              el.classList.toggle("hidden", discPct <= 0);
+            });
+            document.querySelectorAll(`[data-live-name="${lp.sku}"]`).forEach((el) => {
+              el.textContent = lp.name;
+            });
+            document.querySelectorAll(`[data-live-link="${lp.sku}"]`).forEach((el) => {
+              if (lp.slug) el.setAttribute("href", `/san-pham/${lp.slug}`);
+            });
+            document.querySelectorAll(`[data-live-img="${lp.sku}"]`).forEach((el) => {
+              if (lp.image_url) el.setAttribute("src", lp.image_url);
+              el.setAttribute("alt", lp.name);
+            });
+            document.querySelectorAll(`[data-live-meta="${lp.sku}"]`).forEach((el) => {
+              const b = lp.brand || "VKINNO";
+              el.textContent = Number(lp.volume_ml || 0) >= 5000 ? `${b} · Can 5L VAT 8%` : b;
             });
             document.querySelectorAll(`[data-live-stock="${lp.sku}"]`).forEach((el) => {
               el.textContent =
-                lp.available_stock > 0
-                  ? `Còn ${lp.available_stock} sản phẩm tại kho Hoài Đức`
-                  : "Tạm hết hàng";
+                lp.is_active === 0
+                  ? "Ngừng kinh doanh"
+                  : lp.available_stock > 0
+                    ? `Còn ${lp.available_stock} ${lp.unit || "sản phẩm"} tại kho Hoài Đức`
+                    : "Tạm hết hàng";
             });
-            if (lp.is_active === 0) {
-              document.querySelectorAll(`[data-add-cart-btn][data-sku="${lp.sku}"]`).forEach((btn) => {
+            document.querySelectorAll(`[data-add-cart-btn][data-sku="${lp.sku}"]`).forEach((btn) => {
+              btn.setAttribute("data-name", lp.name);
+              btn.setAttribute("data-price", String(lp.price_vnd));
+              if (lp.image_url) btn.setAttribute("data-image", lp.image_url);
+              if (lp.slug) btn.setAttribute("data-slug", lp.slug);
+              if (lp.is_active === 0) {
                 btn.setAttribute("disabled", "true");
                 btn.classList.add("opacity-50", "pointer-events-none");
-              });
-            }
-            cart.forEach((ci) => {
-              if (ci.sku === lp.sku && ci.price !== lp.price_vnd) {
-                ci.price = lp.price_vnd;
-                cartChanged = true;
+              } else {
+                btn.removeAttribute("disabled");
+                btn.classList.remove("opacity-50", "pointer-events-none");
               }
             });
+            cart.forEach((ci) => {
+              if (ci.sku === lp.sku) {
+                if (
+                  ci.price !== lp.price_vnd ||
+                  ci.name !== lp.name ||
+                  (lp.image_url && ci.image !== lp.image_url) ||
+                  (lp.slug && ci.slug !== lp.slug)
+                ) {
+                  ci.price = lp.price_vnd;
+                  ci.name = lp.name;
+                  if (lp.image_url) ci.image = lp.image_url;
+                  if (lp.slug) ci.slug = lp.slug;
+                  cartChanged = true;
+                }
+              }
+            });
+          });
+          window.vkinnoCatalog = window.vkinnoCatalog.filter((c) => !c.sku || bySkuLive.has(c.sku));
+          const activeTotal = data.products.filter((p) => p.is_active !== 0).length;
+          document.querySelectorAll("[data-live-catalog-count]").forEach((el) => {
+            el.textContent = String(activeTotal);
           });
           if (cartChanged) {
             saveCart();

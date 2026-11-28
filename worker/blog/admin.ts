@@ -30,17 +30,35 @@ async function loadPost(db: D1Database, id: number): Promise<BlogPostRow> {
   return row;
 }
 
-function qualityOf(row: Pick<BlogPostRow, 'slug' | 'title' | 'seo_title' | 'meta_description' | 'summary' | 'content_html' | 'primary_keyword' | 'faq_json'>) {
-  return checkQuality({
-    slug: row.slug,
-    title: row.title,
-    seo_title: row.seo_title,
-    meta_description: row.meta_description,
-    summary: row.summary,
-    content_html: row.content_html,
-    primary_keyword: row.primary_keyword,
-    faq: parseJsonArray<FaqItem>(row.faq_json),
-  });
+async function activeCatalogSets(db: D1Database): Promise<{ skus: Set<string>; slugs: Set<string> }> {
+  const rows = await db.prepare('SELECT sku, slug FROM products WHERE is_active = 1').all<{ sku: string; slug: string }>();
+  if (rows.results.length === 0) {
+    return { skus: VALID_SKUS, slugs: new Set(products.map((p) => p.slug)) };
+  }
+  return {
+    skus: new Set(rows.results.map((r) => r.sku)),
+    slugs: new Set(rows.results.map((r) => r.slug)),
+  };
+}
+
+function qualityOf(
+  row: Pick<BlogPostRow, 'slug' | 'title' | 'seo_title' | 'meta_description' | 'summary' | 'content_html' | 'primary_keyword' | 'faq_json'>,
+  validProductSlugs?: ReadonlySet<string>,
+) {
+  return checkQuality(
+    {
+      slug: row.slug,
+      title: row.title,
+      seo_title: row.seo_title,
+      meta_description: row.meta_description,
+      summary: row.summary,
+      content_html: row.content_html,
+      primary_keyword: row.primary_keyword,
+      faq: parseJsonArray<FaqItem>(row.faq_json),
+    },
+    [],
+    validProductSlugs,
+  );
 }
 
 // ---------- Bài viết ----------
@@ -75,8 +93,8 @@ route(
   'GET',
   '/blog/posts/:id',
   async ({ env, params }) => {
-    const row = await loadPost(env.DB, postId(params));
-    return ok({ ...row, quality: qualityOf(row) });
+    const [row, cat] = await Promise.all([loadPost(env.DB, postId(params)), activeCatalogSets(env.DB)]);
+    return ok({ ...row, quality: qualityOf(row, cat.slugs) });
   },
   BLOG,
 );
@@ -113,14 +131,14 @@ async function assertSlugFree(db: D1Database, slug: string, exceptId?: number) {
   if (hit) throw new ApiError(409, 'SLUG_TAKEN', 'Đường dẫn này đã có bài khác dùng.');
 }
 
-function normalized(input: z.infer<typeof postInput>) {
+function normalized(input: z.infer<typeof postInput>, validSkus: ReadonlySet<string> = VALID_SKUS) {
   const content = sanitizeArticleHtml(input.content_html);
   return {
     ...input,
     content_html: content,
     word_count: countWords(content),
     faq_json: JSON.stringify(input.faq),
-    related_skus_json: JSON.stringify(input.related_skus.filter((s) => VALID_SKUS.has(s))),
+    related_skus_json: JSON.stringify(input.related_skus.filter((s) => validSkus.has(s))),
   };
 }
 
@@ -135,7 +153,8 @@ route(
     const slug = body.slug || slugify(body.title, 80);
     if (!slug) throw new ApiError(422, 'VALIDATION', 'Không tạo được đường dẫn từ tiêu đề.');
     await assertSlugFree(env.DB, slug);
-    const v = normalized(postInput.parse({ ...body, slug }));
+    const cat = await activeCatalogSets(env.DB);
+    const v = normalized(postInput.parse({ ...body, slug }), cat.skus);
     const res = await env.DB.prepare(
       `INSERT INTO blog_posts (slug, title, seo_title, meta_description, summary, content_html, faq_json, image_url, image_alt,
          primary_keyword, related_skus_json, status, origin, word_count)
@@ -155,8 +174,8 @@ route(
   '/blog/posts/:id',
   async ({ env, req, params, user }) => {
     const id = postId(params);
-    const before = await loadPost(env.DB, id);
-    const v = normalized(await parseBody(req, postInput));
+    const [before, cat] = await Promise.all([loadPost(env.DB, id), activeCatalogSets(env.DB)]);
+    const v = normalized(await parseBody(req, postInput), cat.skus);
     await assertSlugFree(env.DB, v.slug, id);
     await env.DB.batch([
       env.DB.prepare(
@@ -169,7 +188,7 @@ route(
       }),
     ]);
     const row = await loadPost(env.DB, id);
-    return ok({ ...row, quality: qualityOf(row) });
+    return ok({ ...row, quality: qualityOf(row, cat.slugs) });
   },
   BLOG,
 );
@@ -184,7 +203,8 @@ route(
     const row = await loadPost(env.DB, id);
     const { status, force } = await parseBody(req, statusInput);
     if (status === 'published' && row.status !== 'published') {
-      const q = qualityOf(row);
+      const cat = await activeCatalogSets(env.DB);
+      const q = qualityOf(row, cat.slugs);
       if (q.blocking.length && !force) {
         throw new ApiError(422, 'QUALITY', 'Bài chưa đạt kiểm tra chất lượng.', { blocking: q.blocking });
       }

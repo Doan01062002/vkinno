@@ -204,7 +204,7 @@ const searchList = products.map((p) => ({
           id="category-dropdown-btn"
         >
           <Icon name="layers" class="text-[#FF8A15] text-sm" />
-          <span>Danh mục 9 sản phẩm</span>
+          <span>Danh mục <span data-live-catalog-count>9</span> sản phẩm</span>
           <Icon name="chevron-down" class="text-xs ml-1 transition-transform group-hover:rotate-180" />
         </button>
 
@@ -461,6 +461,13 @@ const searchList = products.map((p) => ({
   });
 
   const formatVND = (num) => Number(num || 0).toLocaleString("vi-VN") + " ₫";
+  const escHtml = (s) =>
+    String(s ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
 
   function setupAutocomplete(inputId, dropdownId) {
     const input = document.getElementById(inputId);
@@ -476,13 +483,16 @@ const searchList = products.map((p) => ({
         return;
       }
 
-      const matches = searchList
-        .filter(
-          (item) =>
-            item.name.toLowerCase().includes(query) ||
-            item.sku.toLowerCase().includes(query) ||
-            item.category.toLowerCase().includes(query)
-        )
+      const liveSource = Array.isArray(window.vkinnoCatalog) && window.vkinnoCatalog.length ? window.vkinnoCatalog : searchList;
+      const matches = liveSource
+        .filter((item) => item.is_active !== 0)
+        .filter((item) => {
+          const name = String(item.name || "").toLowerCase();
+          const sku = String(item.sku || "").toLowerCase();
+          const cat = String(item.category_name || item.category || "").toLowerCase();
+          const brand = String(item.brand || "").toLowerCase();
+          return name.includes(query) || sku.includes(query) || cat.includes(query) || brand.includes(query);
+        })
         .slice(0, 5);
 
       if (matches.length === 0) {
@@ -494,17 +504,21 @@ const searchList = products.map((p) => ({
       } else {
         dropdown.innerHTML =
           matches
-            .map(
-              (item) => `
-          <a href="/san-pham/${item.slug}" class="flex items-center space-x-3 p-2 rounded-xl hover:bg-slate-50 transition-colors text-slate-800 group">
-            <img src="${item.image}" alt="${item.name}" width="44" height="44" class="w-11 h-11 object-cover rounded-lg border border-slate-200 shrink-0" />
+            .map((item) => {
+              const price = item.price_vnd ?? item.price ?? 0;
+              const img = escHtml(item.image_url || item.image || "/logo.png");
+              const nm = escHtml(item.name || "");
+              const sl = encodeURIComponent(String(item.slug || ""));
+              return `
+          <a href="/san-pham/${sl}" class="flex items-center space-x-3 p-2 rounded-xl hover:bg-slate-50 transition-colors text-slate-800 group">
+            <img src="${img}" alt="${nm}" width="44" height="44" class="w-11 h-11 object-cover rounded-lg border border-slate-200 shrink-0" />
             <div class="flex-1 min-w-0">
-              <p class="text-sm font-bold text-slate-900 line-clamp-1 group-hover:text-[#1E2B6B]">${item.name}</p>
-              <p class="text-sm font-extrabold text-[#C81E1E] tabular-nums">${formatVND(item.price)}</p>
+              <p class="text-sm font-bold text-slate-900 line-clamp-1 group-hover:text-[#1E2B6B]">${nm}</p>
+              <p class="text-sm font-extrabold text-[#C81E1E] tabular-nums">${formatVND(price)}</p>
             </div>
           </a>
-        `
-            )
+        `;
+            })
             .join("") +
           `
           <a href="/san-pham?search=${encodeURIComponent(query)}" class="flex items-center justify-center min-h-11 text-sm font-bold text-[#1E2B6B] hover:underline border-t border-slate-100">
@@ -524,6 +538,15 @@ const searchList = products.map((p) => ({
       }
     });
   }
+
+  window.addEventListener("vkinno:catalog-synced", (ev) => {
+    const list = Array.isArray(ev.detail) ? ev.detail.filter((p) => p.is_active !== 0) : [];
+    if (list.length > 0) {
+      document.querySelectorAll("[data-live-catalog-count]").forEach((el) => {
+        el.textContent = String(list.length);
+      });
+    }
+  });
 
   setupAutocomplete("search-input", "search-suggestions-dropdown");
   setupAutocomplete("mobile-header-search-input", "mobile-header-search-suggestions");

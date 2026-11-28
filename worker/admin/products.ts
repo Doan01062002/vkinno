@@ -12,12 +12,25 @@ import { auditStmt } from './audit';
 import { availability } from './inventory';
 import { route } from './router';
 
+import { defaultCategoryForSku } from '../lib/catalog';
+
 const EXPIRY_WINDOW_DAYS = 60;
 const SKU_RE = /^[A-Z0-9-]{3,60}$/;
+const WEB_META_KEYS = new Set([
+  'brand',
+  'short_description',
+  'dwell_time_note',
+  'prohibited_surfaces',
+  'safety_notes',
+  'volume_ml',
+  'seo_title',
+  'meta_description',
+]);
 
 interface ProductRow {
   sku: string;
   name: string;
+  slug: string;
   unit: string;
   category: string;
   min_stock: number;
@@ -25,6 +38,64 @@ interface ProductRow {
   is_active: number;
   stock_qty: number;
   cost_avg_vnd: number;
+  brand?: string;
+  short_description?: string;
+  dwell_time_note?: string;
+  prohibited_surfaces?: string;
+  safety_notes?: string;
+  volume_ml?: number;
+  seo_title?: string;
+  meta_description?: string;
+}
+
+const PRODUCT_META_JOIN = `
+  SELECT p.*, m.brand, m.short_description, m.dwell_time_note, m.prohibited_surfaces,
+         m.safety_notes, m.volume_ml, m.seo_title, m.meta_description
+  FROM products p LEFT JOIN product_web_meta m ON m.sku = p.sku
+`;
+
+function withMetaDefaults<T extends Partial<ProductRow> & { sku: string }>(row: T): T {
+  return {
+    ...row,
+    category: (row.category || '').trim() || defaultCategoryForSku(row.sku),
+    brand: row.brand ?? 'VKINNO',
+    short_description: row.short_description ?? '',
+    dwell_time_note: row.dwell_time_note ?? '',
+    prohibited_surfaces: row.prohibited_surfaces ?? '',
+    safety_notes: row.safety_notes ?? '',
+    volume_ml: row.volume_ml ?? 0,
+    seo_title: row.seo_title ?? '',
+    meta_description: row.meta_description ?? '',
+  };
+}
+
+function upsertWebMetaStmt(db: D1Database, sku: string, meta: Record<string, unknown>): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO product_web_meta (sku, brand, short_description, dwell_time_note, prohibited_surfaces, safety_notes, volume_ml, seo_title, meta_description, updated_at)
+       VALUES (?1, COALESCE(?2, 'VKINNO'), COALESCE(?3, ''), COALESCE(?4, ''), COALESCE(?5, ''), COALESCE(?6, ''), COALESCE(?7, 0), COALESCE(?8, ''), COALESCE(?9, ''), datetime('now'))
+       ON CONFLICT(sku) DO UPDATE SET
+         brand = COALESCE(?2, product_web_meta.brand),
+         short_description = COALESCE(?3, product_web_meta.short_description),
+         dwell_time_note = COALESCE(?4, product_web_meta.dwell_time_note),
+         prohibited_surfaces = COALESCE(?5, product_web_meta.prohibited_surfaces),
+         safety_notes = COALESCE(?6, product_web_meta.safety_notes),
+         volume_ml = COALESCE(?7, product_web_meta.volume_ml),
+         seo_title = COALESCE(?8, product_web_meta.seo_title),
+         meta_description = COALESCE(?9, product_web_meta.meta_description),
+         updated_at = datetime('now')`,
+    )
+    .bind(
+      sku,
+      meta.brand ?? null,
+      meta.short_description ?? null,
+      meta.dwell_time_note ?? null,
+      meta.prohibited_surfaces ?? null,
+      meta.safety_notes ?? null,
+      meta.volume_ml ?? null,
+      meta.seo_title ?? null,
+      meta.meta_description ?? null,
+    );
 }
 
 const notFound = () => new ApiError(404, 'NOT_FOUND', 'Không tìm thấy sản phẩm.');
@@ -69,9 +140,9 @@ const bomInUse = (n?: number) =>
 const isUnique = (e: unknown) => e instanceof Error && e.message.includes('UNIQUE constraint failed');
 
 async function loadProduct(db: D1Database, sku: string) {
-  const p = await db.prepare('SELECT * FROM products WHERE sku = ?').bind(sku).first<ProductRow>();
+  const p = await db.prepare(`${PRODUCT_META_JOIN} WHERE p.sku = ?`).bind(sku).first<ProductRow>();
   if (!p) throw notFound();
-  return p;
+  return withMetaDefaults(p);
 }
 
 async function productDetail(db: D1Database, sku: string) {
@@ -94,19 +165,19 @@ async function productDetail(db: D1Database, sku: string) {
 
 route('GET', '/products', async ({ env, url }) => {
   const q = parseQuery(url, productListQuery);
-  const where = `WHERE (?1 IS NULL OR sku LIKE '%' || ?1 || '%' OR name LIKE '%' || ?1 || '%')
-      AND (?2 IS NULL OR category = ?2) AND (?3 IS NULL OR is_active = ?3)`;
+  const where = `WHERE (?1 IS NULL OR p.sku LIKE '%' || ?1 || '%' OR p.name LIKE '%' || ?1 || '%')
+      AND (?2 IS NULL OR p.category = ?2) AND (?3 IS NULL OR p.is_active = ?3)`;
   const filters = [q.q || null, q.category || null, q.is_active === undefined ? null : Number(q.is_active)];
   const [items, total] = await env.DB.batch([
-    env.DB.prepare(`SELECT * FROM products ${where} ORDER BY product_id LIMIT ?4 OFFSET ?5`).bind(
+    env.DB.prepare(`${PRODUCT_META_JOIN} ${where} ORDER BY p.product_id LIMIT ?4 OFFSET ?5`).bind(
       ...filters,
       q.page_size,
       (q.page - 1) * q.page_size,
     ),
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM products ${where}`).bind(...filters),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM products p ${where}`).bind(...filters),
   ]);
   return ok({
-    items: items.results,
+    items: (items.results as ProductRow[]).map(withMetaDefaults),
     total: (total.results[0] as { n: number }).n,
     page: q.page,
     page_size: q.page_size,
@@ -144,6 +215,8 @@ route('POST', '/products', async ({ env, req, user }) => {
         p.batch_code,
         p.expiry_date,
       ),
+      upsertWebMetaStmt(env.DB, p.sku, p),
+      env.DB.prepare('DELETE FROM product_slug_redirects WHERE old_slug = ?').bind(p.slug),
       auditStmt(env.DB, user.id, 'product.create', 'product', p.sku, { name: p.name, is_combo: p.is_combo }),
     ]);
   } catch (e) {
@@ -184,15 +257,32 @@ route('PUT', '/products/:sku', async ({ env, req, user, params }) => {
   }
   const entries = Object.entries(changes).filter(([, v]) => v !== undefined);
   if (entries.length === 0) throw new ApiError(422, 'VALIDATION', 'Không có trường nào để cập nhật.');
-  // Tên cột lấy từ khoá của schema (zod đã loại mọi khoá lạ, gồm stock_qty/reserved_qty/cost_avg_vnd).
-  const sets = entries.map(([k], i) => `${k} = ?${i + 2}`).join(', ');
+  const productEntries = entries.filter(([k]) => !WEB_META_KEYS.has(k));
+  const metaObj = Object.fromEntries(entries.filter(([k]) => WEB_META_KEYS.has(k)));
+  const hasMeta = Object.keys(metaObj).length > 0;
+  const sets = productEntries.map(([k], i) => `${k} = ?${i + 2}`).join(', ');
+  const slugChanged = typeof changes.slug === 'string' && changes.slug !== current.slug;
   try {
     await env.DB.batch([
       ...(toCombo ? [openOrderGuard(env.DB, current.sku)] : []),
-      env.DB.prepare(`UPDATE products SET ${sets}, updated_at = datetime('now') WHERE sku = ?1`).bind(
-        current.sku,
-        ...entries.map(([, v]) => v ?? null),
-      ),
+      ...(productEntries.length > 0
+        ? [
+            env.DB.prepare(`UPDATE products SET ${sets}, updated_at = datetime('now') WHERE sku = ?1`).bind(
+              current.sku,
+              ...productEntries.map(([, v]) => v ?? null),
+            ),
+          ]
+        : [env.DB.prepare("UPDATE products SET updated_at = datetime('now') WHERE sku = ?1").bind(current.sku)]),
+      ...(hasMeta ? [upsertWebMetaStmt(env.DB, current.sku, metaObj)] : []),
+      ...(slugChanged
+        ? [
+            env.DB.prepare(
+              `INSERT INTO product_slug_redirects (old_slug, sku, updated_at) VALUES (?, ?, datetime('now'))
+               ON CONFLICT(old_slug) DO UPDATE SET sku = excluded.sku, updated_at = datetime('now')`,
+            ).bind(current.slug, current.sku),
+            env.DB.prepare('DELETE FROM product_slug_redirects WHERE old_slug = ?').bind(changes.slug),
+          ]
+        : []),
       auditStmt(env.DB, user.id, 'product.update', 'product', current.sku, { fields: entries.map(([k]) => k) }),
     ]);
   } catch (e) {

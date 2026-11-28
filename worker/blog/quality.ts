@@ -56,7 +56,11 @@ export interface QualityReport {
 export const MIN_WORDS = 900;
 const PRODUCT_SLUGS = new Set(products.map((p) => p.slug));
 
-export function checkQuality(p: QualityInput, existingTitles: string[] = []): QualityReport {
+export function checkQuality(
+  p: QualityInput,
+  existingTitles: string[] = [],
+  validProductSlugs: ReadonlySet<string> = PRODUCT_SLUGS,
+): QualityReport {
   const blocking: string[] = [];
   const warnings: string[] = [];
   const wordCount = countWords(p.content_html);
@@ -64,8 +68,8 @@ export function checkQuality(p: QualityInput, existingTitles: string[] = []): Qu
   const h2 = (p.content_html.match(/<h2[\s>]/g) || []).length;
   if (h2 < 3) blocking.push(`Cần ít nhất 3 tiêu đề H2 (đang có ${h2}).`);
   const links = [...p.content_html.matchAll(/href="\/san-pham\/([^"#?]+)"/g)].map((m) => m[1]);
-  if (!links.some((s) => PRODUCT_SLUGS.has(s))) blocking.push('Thiếu link tới trang sản phẩm có thật (/san-pham/...).');
-  const badLinks = links.filter((s) => !PRODUCT_SLUGS.has(s));
+  if (!links.some((s) => validProductSlugs.has(s))) blocking.push('Thiếu link tới trang sản phẩm có thật (/san-pham/...).');
+  const badLinks = links.filter((s) => !validProductSlugs.has(s));
   if (badLinks.length) blocking.push(`Link sản phẩm không tồn tại: ${badLinks.slice(0, 3).join(', ')}.`);
   if (p.faq.length < 3) blocking.push(`Cần ít nhất 3 câu FAQ (đang có ${p.faq.length}).`);
 

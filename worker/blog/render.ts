@@ -33,11 +33,19 @@ function absoluteImage(path: string): string {
   return p.startsWith('http') ? p : `${SITE_URL}${p.startsWith('/') ? '' : '/'}${p}`;
 }
 
-function relatedProducts(post: BlogPostRow) {
+export interface RelatedProductView {
+  sku: string;
+  name: string;
+  slug: string;
+  price_vnd: number;
+  image_url: string;
+}
+
+function relatedProducts(post: BlogPostRow, catalog: readonly RelatedProductView[] = products) {
   const skus = parseJsonArray<string>(post.related_skus_json);
   return skus
-    .map((sku) => products.find((p) => p.sku === sku))
-    .filter((p): p is (typeof products)[number] => Boolean(p))
+    .map((sku) => catalog.find((p) => p.sku === sku))
+    .filter((p): p is RelatedProductView => Boolean(p))
     .slice(0, 3);
 }
 
@@ -134,12 +142,12 @@ export function postCard(post: BlogPostRow): string {
 /** Ruột trang một bài. */
 export function renderPostBody(
   post: BlogPostRow,
-  opts: { author: string; related: BlogPostRow[]; preview?: boolean },
+  opts: { author: string; related: BlogPostRow[]; preview?: boolean; catalogProducts?: readonly RelatedProductView[] },
 ): string {
   const { html, toc } = addHeadingIds(labelTableCells(post.content_html));
   const faq = parseJsonArray<FaqItem>(post.faq_json).filter((f) => f && f.q && f.a);
   const sources = parseJsonArray<SourceItem>(post.sources_json).filter((s) => s && /^https?:\/\//.test(s.url));
-  const prods = relatedProducts(post);
+  const prods = relatedProducts(post, opts.catalogProducts);
   const published = vnDate(post.published_at || post.created_at);
   const updated = vnDate(post.updated_at);
   const showUpdated = updated !== published;
@@ -412,6 +420,7 @@ export function renderRobots(host: string): string {
     'Allow: /',
     '',
     `Sitemap: ${SITE_URL}/sitemap-index.xml`,
+    `Sitemap: ${SITE_URL}/sitemap-san-pham.xml`,
     `Sitemap: ${SITE_URL}/sitemap-cam-nang.xml`,
     '',
   ].join('\n');

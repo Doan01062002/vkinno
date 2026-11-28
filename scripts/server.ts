@@ -12,6 +12,7 @@ import { randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
 import sharp from 'sharp';
 import worker from '../worker/index';
+import { backfillSeededProducts } from '../worker/lib/catalog';
 import type { CompressedImage, Env } from '../worker/lib/env';
 import { hashPassword } from '../worker/admin/auth';
 import { applyMigrations, createTestD1 } from '../test/d1-sqlite';
@@ -76,6 +77,9 @@ export async function migrateDatabase(db: D1Database): Promise<string[]> {
     .sort();
   for (const name of pending) {
     await applyMigrations(db, { filter: (f) => f === name });
+    if (name === '0013_products_sync_and_notifications.sql') {
+      await backfillSeededProducts(db);
+    }
     await db.prepare('INSERT INTO d1_migrations (name) VALUES (?)').bind(name).run();
   }
   return pending;
