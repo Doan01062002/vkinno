@@ -70,7 +70,7 @@ export const productInput = z.object({
   slug: z
     .string()
     .trim()
-    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'Slug chỉ gồm chữ thường, số, dấu gạch ngang')
+    .regex(/^[a-z0-9]+(?:-+[a-z0-9]+)*$/, 'Slug chỉ gồm chữ thường, số, dấu gạch ngang')
     .max(300),
   price_vnd: vndSchema,
   listed_price_vnd: vndSchema,

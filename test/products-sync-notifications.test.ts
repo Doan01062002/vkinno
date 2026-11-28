@@ -130,6 +130,28 @@ describe('Đồng bộ Sản phẩm (Admin <-> Web) & Thông báo Quản trị',
     expect(await offDetail.text()).toContain('ngừng kinh doanh');
   });
 
+  it('hỗ trợ slug kế thừa chứa nhiều dấu gạch ngang liên tiếp (---) trên cả trang web lẫn Admin PUT', async () => {
+    const comboSlug =
+      'combo-chai-xit-tay-can-canxi-500ml-va-chai-tay-dau-mo-an-toan-da-tay-cong-thuc-moi-sach-vuot-troi---combobossmanvkinno-1782568108';
+    const webRes = await callWorker(new Request(`https://vkinno.vn/san-pham/${comboSlug}`), env);
+    expect(webRes.status).toBe(200);
+    expect(await webRes.text()).toContain('VK-COMBO-BOSSMAN-VKINNO-500ML');
+
+    const updCombo = await api(
+      env,
+      '/products/VK-COMBO-BOSSMAN-VKINNO-500ML',
+      {
+        method: 'PUT',
+        body: JSON.stringify({
+          slug: comboSlug,
+          short_description: 'Combo 2 chai vệ sinh nhà tắm và bếp tiết kiệm.',
+        }),
+      },
+      admin,
+    );
+    expect(updCombo.status).toBe(200);
+  });
+
   it('thông báo quản trị: phân quyền theo user, đánh dấu đọc từng mục & đọc tất cả độc lập giữa các user', async () => {
     // Tạo dữ liệu phát sinh thông báo ở 4 nhóm khác nhau: đơn hàng PENDING, SePay unmatched, lead NEW, bài blog review
     await env.DB.prepare(

@@ -10,7 +10,8 @@ import { SITE_URL, fillShell } from './blog/render';
 import { sqlToIso } from './blog/store';
 import { categoryIdFromName, loadResolvedCatalog, type ResolvedCatalogProduct } from './lib/catalog';
 
-const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// Cho phép gạch ngang liên tiếp như `---` ở slug combo kế thừa từ Haravan, vẫn chặn `.` `/` và đầu/cuối là `-`.
+const SLUG_RE = /^[a-z0-9]+(?:-+[a-z0-9]+)*$/;
 const HTML_HEADERS = {
   'Content-Type': 'text/html; charset=utf-8',
   'X-Content-Type-Options': 'nosniff',

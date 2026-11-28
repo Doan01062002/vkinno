@@ -337,7 +337,7 @@ function ProductForm({ product }: { product?: ProductDetail }) {
                 aria-invalid={errors.slug ? true : undefined}
                 {...register('slug', {
                   required: 'Vui lòng nhập slug.',
-                  pattern: { value: /^[a-z0-9]+(?:-[a-z0-9]+)*$/, message: 'Slug chỉ gồm chữ thường, số, dấu gạch ngang.' },
+                  pattern: { value: /^[a-z0-9]+(?:-+[a-z0-9]+)*$/, message: 'Slug chỉ gồm chữ thường, số, dấu gạch ngang.' },
                 })}
               />
             </Field>
