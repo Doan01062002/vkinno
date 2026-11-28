@@ -279,6 +279,7 @@ async function main(): Promise<void> {
     GOOGLE_SCRIPT_SECRET: process.env.GOOGLE_SCRIPT_SECRET || undefined,
     GOOGLE_SHEET_ID: process.env.GOOGLE_SHEET_ID || undefined,
     APPSHEET_APP_URL: process.env.APPSHEET_APP_URL || undefined,
+    INDEXNOW_KEY: process.env.INDEXNOW_KEY || undefined,
   };
 
   const server = createServer(async (req, res) => {
