@@ -324,7 +324,7 @@ export default {
     }
     ctx.waitUntil(runDaily(env));
     // Cẩm nang: tự viết 1 bài/ngày bằng Gemini (lỗi không ảnh hưởng việc hằng ngày khác).
-    ctx.waitUntil(runBlogDaily(env).then((r) => console.log("Tự viết bài", JSON.stringify(r))));
+    ctx.waitUntil(runBlogDaily(env, ctx).then((r) => console.log("Tự viết bài", JSON.stringify(r))));
   },
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);

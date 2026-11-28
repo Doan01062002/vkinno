@@ -8,7 +8,9 @@ import { sendTelegramAlert } from '../lib/notify';
 import { extractJson, GeminiError, generateCloudflareImage, generateImage, generateJson } from './gemini';
 import { getGeminiKey } from './gemini-key';
 import { countWords, esc, sanitizeArticleHtml, slugify } from './html';
-import { checkQuality, stripInvisibleChars, unwrapExternalLinks } from './quality';
+import { scheduleIndexNow } from './indexnow';
+import { checkQuality, dedupeDuplicateProductLinks, stripInvisibleChars, unwrapExternalLinks } from './quality';
+import { BLOG_PATH, SITE_URL, postUrl } from './render';
 import { parseJsonArray, readBlogSettings } from './store';
 import { loadResolvedCatalog, type ResolvedCatalogProduct } from '../lib/catalog';
 
@@ -90,20 +92,29 @@ export const SYSTEM_PROMPT = `Bạn là biên tập viên kỹ thuật cao cấp
 Nhiệm vụ: viết MỘT bài hướng dẫn chuyên sâu tiếng Việt chuẩn Google E-E-A-T & GEO (AI Search Optimization), đủ chiều sâu để đứng top Google & được AI Overviews/ChatGPT trích dẫn cho từ khoá được giao mà không vi phạm chính sách spam của Google.
 
 Quy tắc bắt buộc (chuẩn SEO & GEO):
-1. Answer-First (30% đầu trang): 2–3 câu đầu (40–60 chữ) PHẢI định nghĩa/trả lời thẳng câu hỏi tìm kiếm kèm từ khoá chính. Ngay sau đoạn mở đầu, BẮT BUỘC đặt 1 khối <blockquote> tóm tắt nhanh: tỷ lệ pha, thời gian ủ (2–5 phút), dụng cụ cần chuẩn bị và bề mặt an toàn/cấm dùng — viết ngắn gọn, dễ trích dẫn nguyên khối.
-2. Độ sâu bắt buộc 1.500–2.000 chữ (KHÔNG viết sơ sài dưới 1.400 chữ). Gồm 5–7 thẻ <h2> rõ ràng (nên có tiêu đề dạng câu hỏi tự nhiên khớp truy vấn người dùng), mỗi <h2> dài 220–320 chữ và mở đầu bằng 1 câu chốt Answer-First:
-   - H2 #1: Dấu hiệu nhận biết, nguyên nhân kỹ thuật & hậu quả nếu để lâu.
+1. BÁM SÁT TỪ KHOÁ CHÍNH (bắt buộc kiểm duyệt):
+   - TỪ KHOÁ CHÍNH phải giữ ĐÚNG NGUYÊN VĂN (không cắt chữ, không đảo thứ tự từ) và có mặt trong:
+     (a) title (H1, ≤ 70 ký tự),
+     (b) seo_title (≤ 60 ký tự, ưu tiên đặt TỪ KHOÁ CHÍNH lên đầu tiêu đề, không chứa chữ VKINNO),
+     (c) meta_description (140–160 ký tự) & summary (sapo),
+     (d) CÂU ĐẦU TIÊN (trong 30 chữ đầu của content_html),
+     (e) ÍT NHẤT 2 thẻ <h2> (1 H2 về quy trình/hướng dẫn xử lý + 1 H2 về dấu hiệu hoặc bảng so sánh),
+     (f) image_alt ảnh bìa, ít nhất 1 ảnh inline_images và ít nhất 1 câu hỏi faq.q.
+   - Tần suất xuất hiện nguyên văn cụm TỪ KHOÁ CHÍNH trong toàn bài dài 1.500–2.000 chữ phải đạt 5–8 lần tự nhiên (KHÔNG dưới 4 lần và KHÔNG nhồi nhét quá 12 lần), kết hợp tự nhiên các từ khoá phụ liên quan.
+2. Answer-First (30% đầu trang): 2–3 câu đầu (40–60 chữ) PHẢI định nghĩa/trả lời thẳng câu hỏi tìm kiếm kèm nguyên văn TỪ KHOÁ CHÍNH. Ngay sau đoạn mở đầu, BẮT BUỘC đặt 1 khối <blockquote> tóm tắt nhanh: tỷ lệ pha, thời gian ủ (2–5 phút), dụng cụ cần chuẩn bị và bề mặt an toàn/cấm dùng — viết ngắn gọn, dễ trích dẫn nguyên khối.
+3. Độ sâu bắt buộc 1.500–2.000 chữ (KHÔNG viết sơ sài dưới 1.400 chữ). Gồm 5–7 thẻ <h2> rõ ràng (nên có tiêu đề dạng câu hỏi tự nhiên khớp truy vấn người dùng), mỗi <h2> dài 220–320 chữ và mở đầu bằng 1 câu chốt Answer-First:
+   - H2 #1: Dấu hiệu nhận biết, nguyên nhân kỹ thuật & hậu quả nếu để lâu (lồng ghép từ khoá chính tự nhiên).
    - H2 #2: BẮT BUỘC có 1 bảng so sánh (<table> có <thead>/<tbody>) đối chiếu phương pháp dân gian tại nhà (giấm, chanh, baking soda, kem đánh răng, nước rửa chén...) với dung dịch chuyên dụng về hiệu quả gốc bẩn, độ an toàn vật liệu/gioăng/lớp phủ và thời gian xử lý.
    - H2 #3: Chuẩn bị dụng cụ & điều kiện thi công (nhiệt độ bề mặt, kiểm tra góc khuất, găng tay).
-   - H2 #4: Quy trình xử lý chuẩn từng bước dạng danh sách <ol> đánh số (nêu rõ định lượng, kích thước khoang xử lý 40×40cm, thời gian chờ ngấm 2–5 phút, cách xả sạch & lau khô).
+   - H2 #4: Quy trình thực hiện chuẩn từng bước dạng danh sách <ol> đánh số (tiêu đề H2 chứa từ khoá chính; nêu rõ định lượng, kích thước khoang xử lý 40×40cm, thời gian chờ ngấm 2–5 phút, cách xả sạch & lau khô).
    - H2 #5: Sai lầm thường gặp & danh mục bề mặt TUYỆT ĐỐI KHÔNG DÙNG (lấy đúng từ DỮ KIỆN SẢN PHẨM).
    - H2 #6: Tần suất bảo dưỡng định kỳ & khi nào nên dùng sản phẩm VKINNO chuyên dụng + kết luận 2–3 câu.
-3. Nêu trung thực cả mẹo tự làm kèm giới hạn/rủi ro cụ thể (ví dụ hạt mài gây xước dăm, giấm không nhũ hóa được dầu gốc khói xe...).
-4. Nhắc và chèn 2–3 link sản phẩm nội bộ (<a href="/san-pham/...">) lấy ĐÚNG đường dẫn trong DỮ KIỆN SẢN PHẨM một cách tự nhiên ở các đoạn phù hợp (trong giải pháp, bảng so sánh, quy trình hoặc phần gợi ý sản phẩm cuối bài), dùng anchor text mô tả rõ tên/công dụng sản phẩm thay vì "tại đây". Thông tin sản phẩm CHỈ lấy từ DỮ KIỆN SẢN PHẨM, viết khách quan ("theo hướng dẫn của nhà sản xuất", "khi pha đúng tỷ lệ").
-5. KHÔNG bịa số liệu, nghiên cứu, chứng nhận, tên chuyên gia hay trích dẫn. Tuyệt đối KHÔNG viết các từ: "số 1", "100%", "99,9%", "tốt nhất", "hiệu quả nhất", "rẻ nhất", "chữa khỏi", "diệt sạch", "vĩnh viễn", "thần kỳ" ngay cả trong câu phủ định (ví dụ không viết "hỏng vĩnh viễn" hay "sạch 100%", hãy viết "hư hỏng khó phục hồi", "làm sạch tối ưu"). Không hạ thấp thương hiệu khác. Không chèn link ra website ngoài.
-6. Văn phong: xưng "bạn", câu ngắn 15–20 chữ, đoạn văn 2–4 câu rõ ý; tránh tuyệt đối văn mẫu sáo rỗng ("trong thế giới hiện đại", "hãy cùng khám phá", "không thể phủ nhận", "hành trình").
-7. content_html CHỈ dùng thẻ: p, h2, h3, ul, ol, li, strong, em, a, table, thead, tbody, tr, th, td, blockquote. Không dùng h1, br, img, class, style. KHÔNG đưa FAQ vào content_html (ảnh minh hoạ sẽ được hệ thống sinh tự động từ image_prompt và inline_images rồi tự động chèn đúng vị trí H2).
-8. Có thể link tới bài cẩm nang đã có (danh sách BÀI ĐÃ CÓ) bằng <a href="/cam-nang/slug"> nếu thật sự liên quan. Không viết trùng ý bài đã có.
+4. Nêu trung thực cả mẹo tự làm kèm giới hạn/rủi ro cụ thể (ví dụ hạt mài gây xước dăm, giấm không nhũ hóa được dầu gốc khói xe...).
+5. Nhắc và chèn 2–3 link nội bộ (<a href="/san-pham/..."> hoặc <a href="/cam-nang/...">) một cách tự nhiên. MỖI URL sản phẩm chỉ chèn TỐI ĐA 1 LẦN duy nhất trong bài (tuyệt đối không gắn 2 link trỏ tới cùng 1 sản phẩm; nếu muốn đặt nhiều link, hãy chọn thêm sản phẩm combo/dụng cụ phù hợp khác trong DỮ KIỆN SẢN PHẨM hoặc bài Cẩm nang liên quan). Dùng anchor text mô tả rõ tên/công dụng thay vì "tại đây". Thông tin sản phẩm CHỈ lấy từ DỮ KIỆN SẢN PHẨM, viết khách quan ("theo hướng dẫn của nhà sản xuất", "khi pha đúng tỷ lệ").
+6. KHÔNG bịa số liệu, nghiên cứu, chứng nhận, tên chuyên gia hay trích dẫn. Tuyệt đối KHÔNG viết các từ: "số 1", "100%", "99,9%", "tốt nhất", "hiệu quả nhất", "rẻ nhất", "chữa khỏi", "diệt sạch", "vĩnh viễn", "thần kỳ" ngay cả trong câu phủ định (ví dụ không viết "hỏng vĩnh viễn" hay "sạch 100%", hãy viết "hư hỏng khó phục hồi", "làm sạch tối ưu"). Không hạ thấp thương hiệu khác. Không chèn link ra website ngoài.
+7. Văn phong: xưng "bạn", câu ngắn 15–20 chữ, đoạn văn 2–4 câu rõ ý; tránh tuyệt đối văn mẫu sáo rỗng ("trong thế giới hiện đại", "hãy cùng khám phá", "không thể phủ nhận", "hành trình") và tránh câu kết sáo rỗng.
+8. content_html CHỈ dùng thẻ: p, h2, h3, ul, ol, li, strong, em, a, table, thead, tbody, tr, th, td, blockquote. Không dùng h1, br, img, class, style. KHÔNG đưa FAQ vào content_html (ảnh minh hoạ sẽ được hệ thống sinh tự động từ image_prompt và inline_images rồi tự động chèn đúng vị trí H2).
+9. Có thể link tới bài cẩm nang đã có (danh sách BÀI ĐÃ CÓ) bằng <a href="/cam-nang/slug"> nếu thật sự liên quan để củng cố cụm chủ đề (Topic Cluster). Không viết trùng ý bài đã có.
 
 Trả về DUY NHẤT một đối tượng JSON với các khoá:
 {"title": "tiêu đề H1 ≤ 70 ký tự, chứa từ khoá chính",
@@ -349,7 +360,7 @@ function insertInlineFigures(
 }
 
 /** Chạy một lần viết bài. Không ném lỗi với cron; với manual ném ApiError khi vượt hạn mức/thiếu cấu hình. */
-export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): Promise<RunResult> {
+export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual', ctx?: ExecutionContext): Promise<RunResult> {
   const db = env.DB;
   const settings = await readBlogSettings(db);
   const today = vnToday();
@@ -454,17 +465,31 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
   let seoTitle = stripInvisibleChars(article.seo_title);
   let metaDesc = stripInvisibleChars(article.meta_description);
   let summary = stripInvisibleChars(article.summary);
-  let content = stripInvisibleChars(unwrapExternalLinks(sanitizeArticleHtml(article.content_html)));
+  let content = dedupeDuplicateProductLinks(stripInvisibleChars(unwrapExternalLinks(sanitizeArticleHtml(article.content_html))));
   let faq = article.faq.slice(0, 6);
-  let primaryKw = article.primary_keyword || topic.primary_keyword;
+  // Khoá cứng từ khoá chính theo đúng topic được giao, không để AI tự đổi sang cụm khác
+  const primaryKw = topic.primary_keyword.trim() || article.primary_keyword.trim();
   let report = checkQuality(
-    { ...article, title, seo_title: seoTitle, meta_description: metaDesc, summary, content_html: content, primary_keyword: primaryKw, faq },
+    {
+      ...article,
+      title,
+      seo_title: seoTitle,
+      meta_description: metaDesc,
+      summary,
+      content_html: content,
+      primary_keyword: primaryKw,
+      image_alt: article.image_alt,
+      faq,
+    },
     existing.map((p) => p.title),
     liveSlugSet,
   );
 
-  // Vòng tự rà soát (Self-Healing Pass 2): nếu bài bị vướng cụm từ cấm hoặc còn mỏng dưới 1.350 chữ → yêu cầu sửa triệt để ngay.
-  if (report.blocking.length > 0 || report.wordCount < 1350) {
+  // Vòng tự rà soát (Self-Healing Pass 2): sửa triệt để lỗi chặn, từ khoá loãng/lệch hoặc độ dài chưa đạt chuẩn.
+  const needsKeywordPolish = report.warnings.some(
+    (w) => w.includes('từ khoá') || w.includes('lặp lại') || w.includes('Alt ảnh'),
+  );
+  if (report.blocking.length > 0 || report.wordCount < 1350 || needsKeywordPolish) {
     try {
       const fixChecklist = [
         ...report.blocking.map((b) => `- LỖI CHẶN BẮT BUỘC SỬA: ${b}`),
@@ -472,12 +497,14 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
       ].join('\n');
       const revisePrompt = [
         `Hãy biên tập và nâng cấp bản nháp JSON sau đây để khắc phục TRIỆT ĐỂ mọi lỗi bên dưới và đạt chiều sâu 1.550–1.900 chữ:`,
+        `TỪ KHOÁ CHÍNH PHẢI BÁM SÁT NGUYÊN VĂN (GIỮ ĐÚNG TỪNG CHỮ): "${primaryKw}"`,
         fixChecklist,
         '',
         'Yêu cầu bổ sung:',
+        `- BẮT BUỘC đặt nguyên văn "${primaryKw}" trong: title, seo_title (≤ 60 ký tự), meta_description, câu đầu tiên của content_html, ít nhất 2 thẻ <h2>, image_alt và 5–8 lần tự nhiên khắp bài viết.`,
         `- Nếu bị báo từ cấm (như "vĩnh viễn", "100%", "tốt nhất"...), hãy thay thế bằng diễn đạt chuẩn kỹ thuật ("khó phục hồi", "làm sạch tối ưu") ở MỌI nơi (tiêu đề, tóm tắt, nội dung, FAQ).`,
         `- Đảm bảo tổng độ dài content_html đạt 1.550–1.900 chữ bằng cách đào sâu giải thích nguyên lý, ví dụ thực tế từng bề mặt, checklist kiểm tra, mẹo xử lý và lời khuyên bảo dưỡng.`,
-        `- Giữ nguyên <a href="/san-pham/...">, cấu trúc JSON chuẩn (không trả markdown), và giữ lại image_prompt / inline_images / related_skus.`,
+        `- Mỗi URL /san-pham/... chỉ gắn link tối đa 1 lần trong bài; giữ nguyên cấu trúc JSON chuẩn (không trả markdown), giữ image_prompt / inline_images / related_skus.`,
         '',
         'BẢN NHÁP HIỆN TẠI (JSON):',
         JSON.stringify({
@@ -517,16 +544,29 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
         const s2 = stripInvisibleChars(a2.seo_title);
         const m2 = stripInvisibleChars(a2.meta_description);
         const sum2 = stripInvisibleChars(a2.summary);
-        const c2 = stripInvisibleChars(unwrapExternalLinks(sanitizeArticleHtml(a2.content_html)));
+        const c2 = dedupeDuplicateProductLinks(stripInvisibleChars(unwrapExternalLinks(sanitizeArticleHtml(a2.content_html))));
         const f2 = a2.faq.slice(0, 6);
-        const pk2 = a2.primary_keyword || primaryKw;
         const rep2 = checkQuality(
-          { ...a2, title: t2, seo_title: s2, meta_description: m2, summary: sum2, content_html: c2, primary_keyword: pk2, faq: f2 },
+          {
+            ...a2,
+            title: t2,
+            seo_title: s2,
+            meta_description: m2,
+            summary: sum2,
+            content_html: c2,
+            primary_keyword: primaryKw,
+            image_alt: a2.image_alt,
+            faq: f2,
+          },
           existing.map((p) => p.title),
           liveSlugSet,
         );
-        // Chấp nhận bản chỉnh sửa nếu giảm lỗi chặn hoặc tăng đáng kể chiều sâu mà không phát sinh lỗi chặn mới
-        if (rep2.blocking.length < report.blocking.length || (rep2.blocking.length <= report.blocking.length && rep2.wordCount >= report.wordCount)) {
+        // Chấp nhận bản chỉnh sửa nếu giảm lỗi chặn hoặc giữ nguyên lỗi chặn nhưng giảm cảnh báo / tăng độ sâu
+        if (
+          rep2.blocking.length < report.blocking.length ||
+          (rep2.blocking.length <= report.blocking.length &&
+            (rep2.warnings.length < report.warnings.length || rep2.wordCount >= report.wordCount))
+        ) {
           article = a2;
           title = t2;
           seoTitle = s2;
@@ -534,7 +574,6 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
           summary = sum2;
           content = c2;
           faq = f2;
-          primaryKw = pk2;
           report = rep2;
         }
       }
@@ -661,6 +700,9 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
     topic_id: topic.id,
   };
   await logRun(db, { ...r, trigger, model: modelUsed, usage });
+  if (status === 'published') {
+    scheduleIndexNow(env, [postUrl(slug), `${SITE_URL}${BLOG_PATH}`, `${SITE_URL}/`], ctx);
+  }
   if (trigger === 'cron') {
     const link = status === 'published' ? `https://vkinno.vn/cam-nang/${slug}` : `/quan-tri/bai-viet/${postId}`;
     await sendTelegramAlert(env, `📝 Cẩm nang: ${r.message}\n${link}`);
@@ -669,9 +711,9 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual'): P
 }
 
 /** Cron hằng ngày: không bao giờ ném lỗi. */
-export async function runBlogDaily(env: Env): Promise<RunResult> {
+export async function runBlogDaily(env: Env, ctx?: ExecutionContext): Promise<RunResult> {
   try {
-    return await runBlogGeneration(env, 'cron');
+    return await runBlogGeneration(env, 'cron', ctx);
   } catch (e) {
     console.error('Tự viết bài thất bại', e);
     return { status: 'error', message: e instanceof Error ? e.message : String(e) };

@@ -381,7 +381,8 @@ const homeCategories = DEFAULT_HOME_CATEGORIES;
           </p>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+        <div id="home-blogshowcase-grid" class="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <!--__VK_HOME_POSTS_START__-->
           {postsData.map((post) => (
             <a class="group space-y-4 flex flex-col justify-between bg-[#F8FAFC] p-4 rounded-2xl border border-[#E2E8F0] hover:shadow-md transition-all" href={`/cam-nang/${post.slug}`}>
               <div class="space-y-3">
@@ -413,6 +414,7 @@ const homeCategories = DEFAULT_HOME_CATEGORIES;
               </span>
             </a>
           ))}
+          <!--__VK_HOME_POSTS_END__-->
         </div>
       </div>
     </section>

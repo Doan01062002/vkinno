@@ -39,7 +39,7 @@ function schemaOf(html: string): Record<string, unknown>[] {
   return JSON.parse(m![1]);
 }
 
-/** Bài mẫu Gemini trả về: đủ dài, 4 H2, có link sản phẩm thật. */
+/** Bài mẫu Gemini trả về: đủ dài, 4 H2, có link sản phẩm thật và bám sát từ khoá chính. */
 function article(overrides: Record<string, unknown> = {}) {
   const para = '<p>Bạn nên lau kính lái bằng khăn microfiber sạch, làm từng vùng nhỏ và kiểm tra lại dưới ánh đèn để chắc chắn không còn vệt dầu bám trên bề mặt.</p>';
   const section = (h: string) => `<h2>${h}</h2>${para.repeat(14)}`;
@@ -53,8 +53,9 @@ function article(overrides: Record<string, unknown> = {}) {
     primary_keyword: 'tẩy màng dầu kính lái ô tô',
     secondary_keywords: ['màng dầu kính ô tô'],
     content_html:
-      `${para}${section('Màng dầu kính lái là gì')}${section('Chuẩn bị dụng cụ')}${section('Quy trình từng bước')}` +
-      `<h2>Khi nào dùng sản phẩm chuyên dụng</h2><p>Bạn có thể dùng <a href="/san-pham/${PRODUCT.slug}">VisionX Clean</a> theo hướng dẫn của nhà sản xuất.</p>` +
+      `<p>Hướng dẫn tẩy màng dầu kính lái ô tô tại nhà an toàn giúp kính sạch trong, hết lóa khi lái xe mưa đêm. ${para.slice(3)}` +
+      `${section('Màng dầu kính lái là gì')}${section('Chuẩn bị dụng cụ')}${section('Quy trình tẩy màng dầu kính lái ô tô từng bước')}` +
+      `<h2>Khi nào dùng sản phẩm chuyên dụng</h2><p>Bạn có thể dùng <a href="/san-pham/${PRODUCT.slug}">VisionX Clean</a> để tẩy màng dầu kính lái ô tô theo hướng dẫn của nhà sản xuất.</p>` +
       `<p>Xem nguồn <a href="https://example.com/bia">ở đây</a>.</p><script>alert(1)</script>`,
     faq: [
       { q: 'Màng dầu kính lái do đâu?', a: 'Do khói xe, sáp rửa xe và bụi dầu bám lâu ngày.' },
@@ -578,18 +579,29 @@ describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
     expect(regenData.data.image_url).not.toBe(post!.image_url);
   });
 
-  it('checkQuality cảnh báo từ khoá thiếu ở mở bài/H2, meta lặp tiêu đề và stripInvisibleChars lọc ký tự ẩn', async () => {
-    const { stripInvisibleChars } = await import('../worker/blog/quality');
+  it('checkQuality chặn bài thiếu từ khoá ở SEO title/mở bài/H2, cảnh báo meta/alt/link lặp và lọc ký tự ẩn', async () => {
+    const { stripInvisibleChars, dedupeDuplicateProductLinks } = await import('../worker/blog/quality');
     expect(stripInvisibleChars('abc\u200Bdef\uFEFF')).toBe('abcdef');
 
-    const a = article({
-      seo_title: 'Tẩy màng dầu kính lái',
-      meta_description: 'Tẩy màng dầu kính lái là hướng dẫn chi tiết cách xử lý tại nhà nhanh chóng và an toàn cho mọi dòng xe hiện nay.',
+    const dupHtml = dedupeDuplicateProductLinks(
+      `<p>Dùng <a href="/san-pham/${PRODUCT.slug}">VisionX</a> và xem thêm <a href="/san-pham/${PRODUCT.slug}">mua ngay</a>.</p>`,
+    );
+    expect([...dupHtml.matchAll(/href="\/san-pham\//g)]).toHaveLength(1);
+    expect(dupHtml).toContain('mua ngay');
+
+    const bad = article({
+      seo_title: 'Màng dầu kính lái',
+      meta_description: 'Màng dầu kính lái là hướng dẫn chi tiết cách xử lý tại nhà nhanh chóng và an toàn cho mọi dòng xe hiện nay.',
+      image_alt: 'Ảnh minh họa vệ sinh kính xe',
+      content_html: `<h2>Nguyên nhân bám bẩn</h2>${'<p>Kính bám màng dầu dễ bị lóa đèn vào ban đêm cần vệ sinh định kỳ đúng cách.</p>'.repeat(45)}<h2>Xử lý an toàn</h2><p>Dùng <a href="/san-pham/${PRODUCT.slug}">VisionX</a> và <a href="/san-pham/${PRODUCT.slug}">link lặp</a>.</p><h2>Bảo dưỡng</h2><p>Lau khăn sạch.</p>`,
     });
-    const rep = checkQuality({ ...a, primary_keyword: 'tẩy màng dầu kính lái ô tô' });
-    expect(rep.warnings.some((w) => w.includes('100 chữ đầu'))).toBe(true);
-    expect(rep.warnings.some((w) => w.includes('thẻ H2'))).toBe(true);
+    const rep = checkQuality({ ...bad, primary_keyword: 'tẩy màng dầu kính lái ô tô' });
+    expect(rep.blocking.some((w) => w.includes('SEO title'))).toBe(true);
+    expect(rep.blocking.some((w) => w.includes('100 chữ đầu'))).toBe(true);
+    expect(rep.blocking.some((w) => w.includes('thẻ H2'))).toBe(true);
     expect(rep.warnings.some((w) => w.includes('lặp lại SEO title'))).toBe(true);
+    expect(rep.warnings.some((w) => w.includes('Alt ảnh'))).toBe(true);
+    expect(rep.warnings.some((w) => w.includes('đang bị lặp lại'))).toBe(true);
   });
 
   it('tạo ảnh qua Cloudflare Workers AI (@cf/...) và tự fallback khi Gemini ảnh trả 429', async () => {
@@ -743,12 +755,27 @@ describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
 
     const env = await blogEnv({ GEMINI_API_KEY: 'AIzaSlugFixKey1234567890' });
     await env.DB.prepare("INSERT INTO app_settings (key, value) VALUES ('blog.image_enabled', '0')").run();
+    await env.DB.prepare("UPDATE blog_topics SET status = 'used' WHERE id = 1").run();
+    const bossmanSlug = products.find((p) => p.sku === 'VK-BOSSMAN-DESCALER-500ML')?.slug ?? PRODUCT.slug;
+    const paraSen =
+      '<p>Cặn trắng trên đầu vòi sen và ống inox là muối canxi kết tinh từ nước cứng tích tụ lâu ngày, cần tẩy cặn canxi vòi sen đúng cách để giữ lớp mạ chrome luôn sáng bóng.</p>';
+    const padSen =
+      '<p>Nên tháo rời bát sen, ngâm dung dịch axit hữu cơ pH nhẹ trong 5 đến 10 phút rồi chải nhẹ từng lỗ cao su và xả lại bằng nước sạch cho đều tia.</p>';
     stubFetch(() =>
       geminiOk(
         article({
           title: 'Cách tẩy cặn canxi vòi sen đúng chuẩn, không làm hỏng lớp mạ',
+          seo_title: 'Cách tẩy cặn canxi vòi sen không hại lớp mạ',
           slug: 'cach-tay-can-canxi-v-i-sen-dung-chuan-khong-lam-hong-lop-ma',
+          meta_description:
+            'Hướng dẫn tẩy cặn canxi vòi sen an toàn cho lớp mạ chrome tại nhà: cách pha, thời gian ủ, tránh ăn mòn và giữ áp lực tia nước đều. Xem ngay!',
+          summary: 'Cách tẩy cặn canxi vòi sen đúng chuẩn giúp thông tắc lỗ phun và bảo vệ lớp mạ chrome.',
           primary_keyword: 'tẩy cặn canxi vòi sen',
+          image_alt: 'Cách tẩy cặn canxi vòi sen mạ chrome',
+          content_html:
+            `${paraSen}<h2>Vì sao cần tẩy cặn canxi vòi sen</h2>${padSen.repeat(14)}` +
+            `<h2>Quy trình tẩy cặn canxi vòi sen chuẩn</h2>${padSen.repeat(14)}` +
+            `<h2>Sản phẩm gợi ý</h2><p>Dùng <a href="/san-pham/${bossmanSlug}">Bossman</a> để tẩy cặn canxi vòi sen sạch nhanh.</p>${padSen.repeat(14)}`,
         }),
       ),
     );
@@ -762,5 +789,108 @@ describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
     const redir = await get(env, '/cam-nang/cach-tay-can-canxi-v-i-sen-dung-chuan-khong-lam-hong-lop-ma');
     expect(redir.status).toBe(301);
     expect(redir.headers.get('Location')).toBe('https://vkinno.vn/cam-nang/cach-tay-can-canxi-voi-sen-dung-chuan-khong-lam-hong-lop-ma');
+  });
+
+  it('khoá primary_keyword theo topic, Pass 2 sửa từ khoá loãng và chặn auto_publish nếu vẫn thiếu từ khoá', async () => {
+    const env = await blogEnv({ GEMINI_API_KEY: 'AIzaKwLockKey1234567890' });
+    await env.DB.prepare("INSERT INTO app_settings (key, value) VALUES ('blog.image_enabled', '0')").run();
+    await env.DB.prepare("UPDATE app_settings SET value = '1' WHERE key = 'blog.auto_publish'").run();
+
+    const drifted = article({
+      title: 'Tẩy màng dầu kính lái ô tô hiệu quả nhất tại nhà',
+      seo_title: 'Làm sạch kính xe nhanh chóng',
+      primary_keyword: 'làm sạch kính xe',
+      content_html:
+        `<p>Kính lái bị mờ khi mưa đêm gây khó quan sát.</p>` +
+        `<h2>Nguyên nhân kính mờ</h2>${'<p>Bụi dầu bám lâu ngày cần xử lý sớm.</p>'.repeat(45)}` +
+        `<h2>Sản phẩm</h2><p><a href="/san-pham/${PRODUCT.slug}">VisionX Clean</a> và <a href="/san-pham/${PRODUCT.slug}">link lặp</a>.</p>` +
+        `<h2>Bảo dưỡng</h2><p>Lau kính sạch.</p>`,
+    });
+    const fixed = article({
+      content_html:
+        article().content_html + `<p>Đừng quên xem lại <a href="/san-pham/${PRODUCT.slug}">VisionX Clean</a> sau khi lau.</p>`,
+    });
+
+    let call = 0;
+    vi.stubGlobal('fetch', async () => {
+      call += 1;
+      return geminiOk(call === 1 ? drifted : fixed);
+    });
+    const r1 = await runBlogDaily(env);
+    expect(call).toBe(2);
+    expect(r1.status).toBe('ok');
+    expect(r1.post_status).toBe('published');
+    const saved = await env.DB.prepare('SELECT primary_keyword, content_html FROM blog_posts WHERE id = ?').bind(r1.post_id).first<{ primary_keyword: string; content_html: string }>();
+    expect(saved!.primary_keyword).toBe('tẩy màng dầu kính lái ô tô');
+    expect([...saved!.content_html.matchAll(new RegExp(`href="/san-pham/${PRODUCT.slug}"`, 'g'))]).toHaveLength(1);
+
+    // Bài thiếu từ khoá ở cả Pass 1 và Pass 2 phải bị chặn (draft), tuyệt đối không tự đăng
+    const env2 = await blogEnv({ GEMINI_API_KEY: 'AIzaKwBlockKey1234567890' });
+    await env2.DB.prepare("INSERT INTO app_settings (key, value) VALUES ('blog.image_enabled', '0')").run();
+    await env2.DB.prepare("UPDATE app_settings SET value = '1' WHERE key = 'blog.auto_publish'").run();
+    vi.stubGlobal('fetch', async () =>
+      geminiOk(
+        article({
+          title: 'Hướng dẫn vệ sinh kính lái xe hơi',
+          seo_title: 'Hướng dẫn vệ sinh kính lái xe hơi',
+          primary_keyword: 'làm sạch kính',
+          content_html:
+            `<p>Kính lái sạch giúp nhìn rõ đường ban đêm.</p>` +
+            `<h2>Nguyên nhân</h2>${'<p>Kính bám bụi đường và hơi dầu khó lau bằng nước lã.</p>'.repeat(45)}` +
+            `<h2>Cách xử lý</h2><p>Dùng <a href="/san-pham/${PRODUCT.slug}">VisionX Clean</a>.</p><h2>Kết luận</h2><p>Xong.</p>`,
+        }),
+      ),
+    );
+    const r2 = await runBlogDaily(env2);
+    expect(r2.status).toBe('rejected');
+    expect(r2.post_status).toBe('draft');
+  });
+
+  it('phục vụ sitemap-index.xml đầy đủ, key IndexNow, ping khi đăng và bơm bài mới vào HTML trang chủ', async () => {
+    const HOME_SHELL = '<!doctype html><html><body><div id="home-blogshowcase-grid"><!--__VK_HOME_POSTS_START__--><a href="/cam-nang/cu">Cũ</a><!--__VK_HOME_POSTS_END__--></div></body></html>';
+    const customAssets: Fetcher = {
+      fetch: async (input: Request | string) => {
+        const u = new URL(typeof input === 'string' ? input : input.url);
+        if (u.pathname === '/') return new Response(HOME_SHELL, { headers: { 'Content-Type': 'text/html' } });
+        if (u.pathname.startsWith('/vk-khung/')) return new Response(SHELL, { headers: { 'Content-Type': 'text/html' } });
+        return new Response('404', { status: 404 });
+      },
+    } as unknown as Fetcher;
+
+    const KEY = 'testindexnowkey1234567890abcd';
+    const env = await blogEnv({ ASSETS: customAssets, INDEXNOW_KEY: KEY, GEMINI_API_KEY: 'AIzaIndexNowTestKey12345' });
+    await env.DB.prepare("INSERT INTO app_settings (key, value) VALUES ('blog.image_enabled', '0')").run();
+    await env.DB.prepare("UPDATE app_settings SET value = '1' WHERE key = 'blog.auto_publish'").run();
+
+    const indexNowPayloads: Array<{ host: string; key: string; urlList: string[] }> = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = input instanceof URL ? input.toString() : typeof input === 'string' ? input : input.url;
+      if (url === 'https://api.indexnow.org/indexnow') {
+        indexNowPayloads.push(JSON.parse(String(init?.body)));
+        return new Response(null, { status: 200 });
+      }
+      return geminiOk(article());
+    });
+
+    const gen = await runBlogDaily(env);
+    expect(gen.post_status).toBe('published');
+    await Promise.resolve();
+    expect(indexNowPayloads).toHaveLength(1);
+    expect(indexNowPayloads[0].key).toBe(KEY);
+    expect(indexNowPayloads[0].urlList).toContain('https://vkinno.vn/cam-nang/tay-mang-dau-kinh-lai-o-to');
+
+    const smIdx = await (await get(env, '/sitemap-index.xml')).text();
+    expect(smIdx).toContain('https://vkinno.vn/sitemap-0.xml');
+    expect(smIdx).toContain('https://vkinno.vn/sitemap-san-pham.xml');
+    expect(smIdx).toContain('https://vkinno.vn/sitemap-cam-nang.xml');
+
+    const keyRes = await get(env, `/${KEY}.txt`);
+    expect(keyRes.status).toBe(200);
+    expect(await keyRes.text()).toBe(KEY);
+
+    const homeRes = await get(env, '/');
+    const homeHtml = await homeRes.text();
+    expect(homeHtml).toContain('/cam-nang/tay-mang-dau-kinh-lai-o-to');
+    expect(homeHtml).not.toContain('/cam-nang/cu');
   });
 });

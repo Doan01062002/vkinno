@@ -7,8 +7,10 @@ import { auditStmt } from '../admin/audit';
 import { route } from '../admin/router';
 import { MANUAL_RUNS_PER_DAY, buildVisualScenePrompt, cleanScenePrompt, generateAndSaveBlogCover, runBlogGeneration, vnToday } from './generate';
 import { countWords, sanitizeArticleHtml, slugify } from './html';
+import { scheduleIndexNow } from './indexnow';
 import { GEMINI_KEY_RE, GEMINI_KEY_SETTING, encryptGeminiKey, getGeminiKey, last4 } from './gemini-key';
 import { checkQuality } from './quality';
+import { BLOG_PATH, SITE_URL, postUrl } from './render';
 import { DEFAULT_IMAGE_MODEL, DEFAULT_IMAGE_STYLE, DEFAULT_SEO_GUIDELINES, parseJsonArray, readBlogSettings, type BlogPostRow, type FaqItem } from './store';
 
 const ADMIN = { role: 'ADMIN' as const };
@@ -42,7 +44,7 @@ async function activeCatalogSets(db: D1Database): Promise<{ skus: Set<string>; s
 }
 
 function qualityOf(
-  row: Pick<BlogPostRow, 'slug' | 'title' | 'seo_title' | 'meta_description' | 'summary' | 'content_html' | 'primary_keyword' | 'faq_json'>,
+  row: Pick<BlogPostRow, 'slug' | 'title' | 'seo_title' | 'meta_description' | 'summary' | 'content_html' | 'primary_keyword' | 'faq_json' | 'image_alt'>,
   validProductSlugs?: ReadonlySet<string>,
 ) {
   return checkQuality(
@@ -54,6 +56,7 @@ function qualityOf(
       summary: row.summary,
       content_html: row.content_html,
       primary_keyword: row.primary_keyword,
+      image_alt: row.image_alt,
       faq: parseJsonArray<FaqItem>(row.faq_json),
     },
     [],
@@ -172,7 +175,7 @@ route(
 route(
   'PUT',
   '/blog/posts/:id',
-  async ({ env, req, params, user }) => {
+  async ({ env, req, params, user, ctx }) => {
     const id = postId(params);
     const [before, cat] = await Promise.all([loadPost(env.DB, id), activeCatalogSets(env.DB)]);
     const v = normalized(await parseBody(req, postInput), cat.skus);
@@ -188,6 +191,11 @@ route(
       }),
     ]);
     const row = await loadPost(env.DB, id);
+    if (row.status === 'published') {
+      const urls = [postUrl(row.slug), `${SITE_URL}${BLOG_PATH}`, `${SITE_URL}/`];
+      if (before.slug !== v.slug) urls.push(postUrl(before.slug));
+      scheduleIndexNow(env, urls, ctx);
+    }
     return ok({ ...row, quality: qualityOf(row, cat.slugs) });
   },
   BLOG,
@@ -198,7 +206,7 @@ const statusInput = z.object({ status: z.enum(STATUSES), force: z.boolean().defa
 route(
   'POST',
   '/blog/posts/:id/status',
-  async ({ env, req, params, user }) => {
+  async ({ env, req, params, user, ctx }) => {
     const id = postId(params);
     const row = await loadPost(env.DB, id);
     const { status, force } = await parseBody(req, statusInput);
@@ -216,7 +224,11 @@ route(
       ).bind(status, status, id),
       auditStmt(env.DB, user.id, 'blog.status', 'blog_posts', id, { from: row.status, to: status, force }),
     ]);
-    return ok(await loadPost(env.DB, id));
+    const updated = await loadPost(env.DB, id);
+    if (status === 'published' || row.status === 'published') {
+      scheduleIndexNow(env, [postUrl(updated.slug), `${SITE_URL}${BLOG_PATH}`, `${SITE_URL}/`], ctx);
+    }
+    return ok(updated);
   },
   BLOG,
 );
@@ -452,8 +464,8 @@ route(
 route(
   'POST',
   '/blog/generate',
-  async ({ env }) => {
-    const r = await runBlogGeneration(env, 'manual');
+  async ({ env, ctx }) => {
+    const r = await runBlogGeneration(env, 'manual', ctx);
     return ok(r);
   },
   BLOG,

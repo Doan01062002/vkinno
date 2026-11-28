@@ -34,4 +34,6 @@ export interface Env {
   GOOGLE_SCRIPT_SECRET?: string;
   GOOGLE_SHEET_ID?: string;
   APPSHEET_APP_URL?: string;
+  /** Khoá xác thực IndexNow (32 ký tự hex) phục vụ `/<key>.txt` và ping bài viết mới. */
+  INDEXNOW_KEY?: string;
 }

@@ -11,10 +11,12 @@ import {
   listSchema,
   postSchema,
   postUrl,
+  renderHomeBlogCards,
   renderListBody,
   renderPostBody,
   renderRobots,
   renderSitemap,
+  renderSitemapIndex,
 } from './render';
 import { getPostBySlug, listPublished, listPublishedForSitemap, readBlogSettings, type BlogPostRow } from './store';
 
@@ -151,11 +153,57 @@ export async function handleBlogPublic(request: Request, env: Env, url: URL, pat
       headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
     });
   }
+  if (path === '/sitemap-index.xml' && isRead) {
+    const [prodRow, blogRow] = await env.DB.batch([
+      env.DB.prepare('SELECT MAX(updated_at) AS ts FROM products WHERE is_active = 1'),
+      env.DB.prepare("SELECT MAX(updated_at) AS ts FROM blog_posts WHERE status = 'published'"),
+    ]);
+    return new Response(
+      renderSitemapIndex({
+        lastProdMod: (prodRow.results[0] as { ts?: string } | undefined)?.ts ?? undefined,
+        lastBlogMod: (blogRow.results[0] as { ts?: string } | undefined)?.ts ?? undefined,
+      }),
+      {
+        headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=0, s-maxage=600' },
+      },
+    );
+  }
   if (path === '/sitemap-cam-nang.xml' && isRead) {
     const rows = await listPublishedForSitemap(env.DB);
     return new Response(renderSitemap(rows), {
       headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=0, s-maxage=600' },
     });
+  }
+  const indexNowKey = (env.INDEXNOW_KEY || '').trim();
+  if (isRead && indexNowKey && path === `/${indexNowKey}.txt`) {
+    return new Response(indexNowKey, {
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=3600' },
+    });
+  }
+  if (path === '/' && isRead && env.ASSETS) {
+    const res = await env.ASSETS.fetch(request);
+    if (!res.ok) return res;
+    const html = await res.text();
+    const startMarker = '<!--__VK_HOME_POSTS_START__-->';
+    const endMarker = '<!--__VK_HOME_POSTS_END__-->';
+    const startIdx = html.indexOf(startMarker);
+    const endIdx = html.indexOf(endMarker);
+    if (startIdx !== -1 && endIdx > startIdx) {
+      const { rows } = await listPublished(env.DB, 3, 0);
+      if (rows.length > 0) {
+        const injected =
+          html.slice(0, startIdx + startMarker.length) +
+          '\n' +
+          renderHomeBlogCards(rows) +
+          '\n' +
+          html.slice(endIdx);
+        return new Response(request.method === 'HEAD' ? null : injected, {
+          status: 200,
+          headers: HTML_HEADERS,
+        });
+      }
+    }
+    return new Response(request.method === 'HEAD' ? null : html, { status: 200, headers: res.headers });
   }
   if (path === '/vk-khung' || path.startsWith('/vk-khung/')) return notFound(env, url);
   if (path === BLOG_PATH) {

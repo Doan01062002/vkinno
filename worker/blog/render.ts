@@ -397,6 +397,61 @@ export function renderSitemap(rows: { slug: string; updated_at: string; publishe
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${items.join('\n')}\n</urlset>\n`;
 }
 
+/** Sitemap tổng gộp cả trang tĩnh (`sitemap-0.xml`), sản phẩm (`sitemap-san-pham.xml`) và cẩm nang (`sitemap-cam-nang.xml`). */
+export function renderSitemapIndex(opts: { lastProdMod?: string; lastBlogMod?: string } = {}): string {
+  const entries = [
+    { loc: `${SITE_URL}/sitemap-0.xml`, lastmod: '' },
+    { loc: `${SITE_URL}/sitemap-san-pham.xml`, lastmod: opts.lastProdMod ? sqlToIso(opts.lastProdMod) : '' },
+    { loc: `${SITE_URL}/sitemap-cam-nang.xml`, lastmod: opts.lastBlogMod ? sqlToIso(opts.lastBlogMod) : '' },
+  ];
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ...entries.map(
+      (e) => `<sitemap><loc>${esc(e.loc)}</loc>${e.lastmod ? `<lastmod>${esc(e.lastmod)}</lastmod>` : ''}</sitemap>`,
+    ),
+    '</sitemapindex>',
+    '',
+  ].join('\n');
+}
+
+/** 3 thẻ bài Cẩm nang mới nhất để chèn trực tiếp vào HTML Trang chủ (giúp Googlebot đi từ `/` thấy ngay bài mới). */
+export function renderHomeBlogCards(rows: BlogPostRow[]): string {
+  return rows
+    .map(
+      (post) => `<a class="group space-y-4 flex flex-col justify-between bg-[#F8FAFC] p-4 rounded-2xl border border-[#E2E8F0] hover:shadow-md transition-all" href="${BLOG_PATH}/${esc(post.slug)}">
+  <div class="space-y-3">
+    <div class="w-full aspect-[16/10] overflow-hidden rounded-xl bg-white relative">
+      <img
+        alt="${esc(post.image_alt || post.title)}"
+        class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+        loading="lazy"
+        src="${esc(post.image_url || DEFAULT_IMAGE)}"
+        width="600"
+        height="375"
+      />
+    </div>
+    <div class="flex items-center text-xs font-bold text-[#475569] uppercase tracking-wider gap-2">
+      <span class="inline-flex items-center gap-1">${svg('calendar-days', 'text-[#A84B00]')} ${vnDate(post.published_at || post.created_at)}</span>
+      <span>•</span>
+      <span>Cẩm nang kỹ thuật</span>
+    </div>
+    <h3 class="text-[#0F172A] font-extrabold text-sm sm:text-base line-clamp-2 group-hover:text-[#1E2B6B] transition-colors leading-snug">
+      ${esc(post.title)}
+    </h3>
+    <p class="text-sm text-[#475569] font-medium leading-relaxed line-clamp-3">
+      ${esc(post.summary)}
+    </p>
+  </div>
+  <span class="text-xs font-extrabold text-[#A84B00] group-hover:text-[#1E2B6B] uppercase tracking-wider flex items-center gap-1.5 transition-colors pt-2">
+    <span>Đọc hướng dẫn</span>
+    ${svg('move-right')}
+  </span>
+</a>`,
+    )
+    .join('\n');
+}
+
 /** robots.txt: host staging (*.workers.dev) chặn toàn bộ; host thật khai báo 2 sitemap. */
 export function renderRobots(host: string): string {
   if (host.endsWith('.workers.dev') || host === 'localhost' || host.startsWith('127.')) {
