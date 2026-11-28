@@ -191,3 +191,56 @@ export async function generateImage(opts: {
     modelVersion: data.modelVersion ?? opts.model,
   };
 }
+
+const CF_MODEL_RE = /^@cf\/[a-zA-Z0-9._/-]+$/;
+
+/** Sinh ảnh từ Cloudflare Workers AI (ví dụ @cf/black-forest-labs/flux-1-schnell, miễn phí 10.000 Neurons/ngày). */
+export async function generateCloudflareImage(opts: {
+  accountId: string;
+  apiToken: string;
+  model: string;
+  prompt: string;
+  steps?: number;
+  timeoutMs?: number;
+}): Promise<GeminiImageResult> {
+  if (!CF_MODEL_RE.test(opts.model)) throw new GeminiError(`Tên model Cloudflare AI không hợp lệ: ${opts.model}`, 400);
+  const timeout = opts.timeoutMs ?? 120_000;
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeout);
+  try {
+    const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${opts.accountId}/ai/run/${opts.model}`, {
+      method: 'POST',
+      signal: ctrl.signal,
+      headers: {
+        Authorization: `Bearer ${opts.apiToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        prompt: opts.prompt,
+        steps: opts.steps ?? 4,
+      }),
+    });
+    if (!res.ok) {
+      throw new GeminiError(`Cloudflare AI ảnh lỗi ${res.status}: ${await errorText(res)}`, res.status);
+    }
+    const data = (await res.json()) as { success?: boolean; result?: { image?: string }; errors?: { message?: string }[] };
+    const b64 = data.result?.image;
+    if (!b64) {
+      const errMsg = data.errors?.[0]?.message || 'Cloudflare AI không trả về dữ liệu ảnh';
+      throw new GeminiError(errMsg, 502);
+    }
+    const bytes = decodeBase64(b64);
+    const isJpeg = bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xd8;
+    return {
+      bytes,
+      mimeType: isJpeg ? 'image/jpeg' : 'image/png',
+      modelVersion: opts.model,
+    };
+  } catch (e) {
+    if (e instanceof GeminiError) throw e;
+    if ((e as Error).name === 'AbortError') throw new GeminiError('Cloudflare AI quá thời gian tạo ảnh', 504);
+    throw new GeminiError(`Lỗi kết nối Cloudflare AI: ${(e as Error).message}`, 502);
+  } finally {
+    clearTimeout(timer);
+  }
+}

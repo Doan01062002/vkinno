@@ -391,15 +391,22 @@ route(
   async ({ env, params, user }) => {
     const id = postId(params);
     const row = await loadPost(env.DB, id);
-    const gemini = await getGeminiKey(env);
-    if (!gemini) throw new ApiError(503, 'NO_API_KEY', 'Chưa có khoá Gemini — nhập ở Quản trị → Bài viết → Tự viết bằng AI.');
-    if (!env.FILES) throw new ApiError(503, 'STORAGE_DISABLED', 'Chưa bật kho lưu trữ ảnh trên máy chủ.');
     const settings = await readBlogSettings(env.DB);
+    const usesCf = settings.imageModel.startsWith('@cf/');
+    const gemini = await getGeminiKey(env);
+    const hasCf = Boolean(env.CF_ACCOUNT_ID && env.CF_AI_TOKEN);
+    if (!usesCf && !gemini && !hasCf) {
+      throw new ApiError(503, 'NO_API_KEY', 'Chưa có khoá tạo ảnh (Gemini hoặc Cloudflare Workers AI).');
+    }
+    if (usesCf && !hasCf) {
+      throw new ApiError(503, 'NO_CF_AI', 'Máy chủ chưa cấu hình CF_ACCOUNT_ID / CF_AI_TOKEN cho Cloudflare Workers AI.');
+    }
+    if (!env.FILES) throw new ApiError(503, 'STORAGE_DISABLED', 'Chưa bật kho lưu trữ ảnh trên máy chủ.');
     const subject = row.primary_keyword ? `${row.primary_keyword} (${row.title})` : row.title;
     const prompt = `Photorealistic 16:9 editorial hero photograph illustrating "${subject}" for a Vietnamese technical cleaning blog. ${settings.imageStyle || DEFAULT_IMAGE_STYLE} No text, no watermarks, no fake brand logos.`;
     const saved = await generateAndSaveBlogCover({
       env,
-      apiKey: gemini.key,
+      apiKey: gemini?.key ?? '',
       model: settings.imageModel,
       prompt,
     });

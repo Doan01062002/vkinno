@@ -267,6 +267,8 @@ async function main(): Promise<void> {
     PANCAKE_WEBHOOK_SECRET: process.env.PANCAKE_WEBHOOK_SECRET || undefined,
     PANCAKE_API_KEY: process.env.PANCAKE_API_KEY || undefined,
     GEMINI_API_KEY: process.env.GEMINI_API_KEY || undefined,
+    CF_ACCOUNT_ID: process.env.CF_ACCOUNT_ID || undefined,
+    CF_AI_TOKEN: process.env.CF_AI_TOKEN || undefined,
     TELEGRAM_BOT_TOKEN: process.env.TELEGRAM_BOT_TOKEN || undefined,
     TELEGRAM_CHAT_ID: process.env.TELEGRAM_CHAT_ID || undefined,
     GOOGLE_SCRIPT_WEBHOOK_URL: process.env.GOOGLE_SCRIPT_WEBHOOK_URL || undefined,

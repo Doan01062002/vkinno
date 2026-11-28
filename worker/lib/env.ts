@@ -25,6 +25,9 @@ export interface Env {
   PANCAKE_API_KEY?: string;
   /** Khoá Gemini API (Google AI Studio) cho tự viết bài cẩm nang. */
   GEMINI_API_KEY?: string;
+  /** Cloudflare Workers AI (miễn phí 10.000 Neurons/ngày) để tạo ảnh bìa AI. */
+  CF_ACCOUNT_ID?: string;
+  CF_AI_TOKEN?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TELEGRAM_CHAT_ID?: string;
   GOOGLE_SCRIPT_WEBHOOK_URL?: string;

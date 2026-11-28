@@ -575,4 +575,58 @@ describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
     expect(rep.warnings.some((w) => w.includes('thẻ H2'))).toBe(true);
     expect(rep.warnings.some((w) => w.includes('lặp lại SEO title'))).toBe(true);
   });
+
+  it('tạo ảnh qua Cloudflare Workers AI (@cf/...) và tự fallback khi Gemini ảnh trả 429', async () => {
+    const env = await blogEnv({
+      CF_ACCOUNT_ID: 'acc-test-123',
+      CF_AI_TOKEN: 'cf-token-test-123',
+      COMPRESS_IMAGE: async () => ({
+        bytes: new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50, 9, 8, 7]),
+        type: 'image/webp',
+        ext: 'webp',
+      }),
+    });
+    const admin = await createUser(env.DB, 'ADMIN');
+    await api(
+      env,
+      '/blog/settings',
+      {
+        method: 'PUT',
+        body: JSON.stringify({
+          enabled: true,
+          auto_publish: false,
+          model: 'gemini-3.8-flash',
+          author: 'Kỹ thuật VKINNO',
+          image_enabled: true,
+          image_model: '@cf/black-forest-labs/flux-1-schnell',
+          image_style: 'Clean photo',
+          seo_guidelines: '- SEO OK',
+        }),
+      },
+      admin,
+    );
+    await env.DB.prepare(
+      "INSERT INTO blog_posts (slug, title, seo_title, meta_description, summary, content_html, faq_json, image_url, image_alt, primary_keyword, status, origin, word_count) VALUES ('bai-cf', 'Bài CF', 'Bài CF', 'Mô tả', 'Tóm tắt', '<p>Nội dung</p>', '[]', '/img.jpg', 'Alt', 'cặn canxi', 'draft', 'manual', 100)",
+    ).run();
+    const post = await env.DB.prepare("SELECT id FROM blog_posts WHERE slug = 'bai-cf'").first<{ id: number }>();
+
+    // JPEG magic bytes FF D8 FF E0 + padding
+    const fakeJpeg = btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xe0, ...new Array(40).fill(0x11)));
+    let cfCalls = 0;
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+      const u = String(input);
+      if (u.includes('api.cloudflare.com/client/v4/accounts/acc-test-123/ai/run/@cf/black-forest-labs/flux-1-schnell')) {
+        cfCalls += 1;
+        expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer cf-token-test-123');
+        return new Response(JSON.stringify({ success: true, result: { image: fakeJpeg } }), { status: 200 });
+      }
+      return new Response('quota exceeded', { status: 429 });
+    });
+
+    const res = await api(env, `/blog/posts/${post!.id}/generate-image`, { method: 'POST', body: '{}' }, admin);
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { data: { image_url: string } };
+    expect(data.data.image_url).toMatch(/^\/files\/products\/blog-[0-9a-f-]{36}\.webp$/);
+    expect(cfCalls).toBe(1);
+  });
 });

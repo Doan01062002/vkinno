@@ -5,7 +5,7 @@ import { products } from '../../src/data/products';
 import type { Env } from '../lib/env';
 import { ApiError } from '../lib/http';
 import { sendTelegramAlert } from '../lib/notify';
-import { extractJson, generateImage, generateJson } from './gemini';
+import { extractJson, generateCloudflareImage, generateImage, generateJson } from './gemini';
 import { getGeminiKey } from './gemini-key';
 import { sanitizeArticleHtml, slugify } from './html';
 import { checkQuality, stripInvisibleChars, unwrapExternalLinks } from './quality';
@@ -158,7 +158,7 @@ async function logRun(
     .run();
 }
 
-/** Sinh ảnh bìa AI, tự nén WebP nếu máy chủ hỗ trợ (sharp), rồi lưu vào kho FILES. */
+/** Sinh ảnh bìa AI (Cloudflare Workers AI hoặc Gemini Image), tự nén WebP nếu máy chủ hỗ trợ (sharp), rồi lưu vào kho FILES. */
 export async function generateAndSaveBlogCover(opts: {
   env: Env;
   apiKey: string;
@@ -166,7 +166,32 @@ export async function generateAndSaveBlogCover(opts: {
   prompt: string;
 }): Promise<{ url: string; size: number; originalSize: number } | null> {
   if (!opts.env.FILES) return null;
-  const img = await generateImage({ apiKey: opts.apiKey, model: opts.model, prompt: opts.prompt, aspectRatio: '16:9' });
+  const cfModel = '@cf/black-forest-labs/flux-1-schnell';
+  const hasCf = Boolean(opts.env.CF_ACCOUNT_ID && opts.env.CF_AI_TOKEN);
+  let img;
+  if (opts.model.startsWith('@cf/')) {
+    if (!hasCf) throw new Error('Thiếu CF_ACCOUNT_ID hoặc CF_AI_TOKEN cho Cloudflare Workers AI.');
+    img = await generateCloudflareImage({
+      accountId: opts.env.CF_ACCOUNT_ID!,
+      apiToken: opts.env.CF_AI_TOKEN!,
+      model: opts.model,
+      prompt: opts.prompt,
+    });
+  } else {
+    try {
+      if (!opts.apiKey) throw new Error('Chưa có khoá Gemini.');
+      img = await generateImage({ apiKey: opts.apiKey, model: opts.model, prompt: opts.prompt, aspectRatio: '16:9' });
+    } catch (err) {
+      if (!hasCf) throw err;
+      console.warn('[blog] Gemini tạo ảnh lỗi, tự chuyển sang Cloudflare Workers AI:', err instanceof Error ? err.message : err);
+      img = await generateCloudflareImage({
+        accountId: opts.env.CF_ACCOUNT_ID!,
+        apiToken: opts.env.CF_AI_TOKEN!,
+        model: cfModel,
+        prompt: opts.prompt,
+      });
+    }
+  }
   let outBytes = img.bytes;
   let outType: string = img.mimeType;
   let ext = img.mimeType === 'image/jpeg' ? 'jpg' : img.mimeType === 'image/webp' ? 'webp' : 'png';

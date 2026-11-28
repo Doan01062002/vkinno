@@ -519,7 +519,7 @@ function AutoTab() {
                 <Field
                   label="Model tạo ảnh"
                   htmlFor="ai-image-model"
-                  hint="Gợi ý: gemini-3.1-flash-image, gemini-3.1-flash-lite-image, gemini-3-pro-image hoặc gemini-2.5-flash-image."
+                  hint="Miễn phí Cloudflare: @cf/black-forest-labs/flux-1-schnell. Hoặc Gemini (cần Billing): gemini-3.1-flash-image."
                 >
                   <input
                     id="ai-image-model"
