@@ -133,6 +133,101 @@ describe('Danh sách đơn', () => {
       expect(last.query.get('from')).toBe('2026-11-01');
     });
   });
+
+  it('cột Thao tác: Đóng gói & Thu tiền nhanh ngay tại bảng và không bấm nhầm dòng', async () => {
+    let status = 'PENDING';
+    let paid = 0;
+    const calls = stubApi('STAFF', {
+      'GET /orders': () =>
+        list([
+          order({
+            id: 9,
+            order_code: 'VK-QUICK-1',
+            order_status: status,
+            payment_status: paid >= 430000 ? 'PAID' : 'UNPAID',
+            paid_amount: paid,
+          }),
+        ]),
+      'POST /orders/9/transition': () => order({ id: 9, order_code: 'VK-QUICK-1', order_status: (status = 'PACKED') }),
+      'POST /orders/9/payments': () => {
+        paid = 430000;
+        return { payment_status: 'PAID', total_amount: 430000, paid_amount: 430000 };
+      },
+    });
+    open('/don-hang');
+
+    expect(await screen.findByRole('columnheader', { name: 'Thao tác' })).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Đóng gói VK-QUICK-1' }));
+    expect(window.location.pathname).toBe('/quan-tri/don-hang');
+    const confirmDialog = await screen.findByRole('dialog');
+    fireEvent.click(within(confirmDialog).getByRole('button', { name: 'Đóng gói' }));
+    await waitFor(() => expect(calls.some((c) => c.path === '/orders/9/transition')).toBe(true));
+    expect(calls.find((c) => c.path === '/orders/9/transition')?.body).toEqual({ to: 'PACKED' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thu tiền VK-QUICK-1' }));
+    const payDialog = await screen.findByRole('dialog');
+    expect((within(payDialog).getByLabelText(/^Số tiền/) as HTMLInputElement).value).toBe('430.000');
+    fireEvent.click(within(payDialog).getByRole('button', { name: 'Thu tiền' }));
+    await waitFor(() => expect(calls.some((c) => c.path === '/orders/9/payments')).toBe(true));
+    expect(calls.find((c) => c.path === '/orders/9/payments')?.body).toMatchObject({ kind: 'RECEIPT', amount_vnd: 430000 });
+  });
+
+  it('cột Thao tác: menu ⋮ tải dòng hàng khi Trả hàng và điều hướng In phiếu mở sẵn bản in', async () => {
+    const calls = stubApi('STAFF', {
+      'GET /orders': () =>
+        list([
+          order({ id: 10, order_code: 'VK-SHIP-2', order_status: 'SHIPPING', payment_status: 'PAID', paid_amount: 430000 }),
+        ]),
+      'GET /orders/10': () => order({ id: 10, order_code: 'VK-SHIP-2', order_status: 'SHIPPING', payment_status: 'PAID', paid_amount: 430000 }),
+      'POST /orders/10/transition': () => order({ id: 10, order_code: 'VK-SHIP-2', order_status: 'RETURNED' }),
+      'GET /settings/print': () => ({ 'company.name': 'VKINNO', 'company.address': 'Hà Nội', 'company.phone': '0900000000' }),
+    });
+    open('/don-hang');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Thao tác khác VK-SHIP-2' }));
+    const menu = await screen.findByRole('menu', { name: 'Thao tác đơn VK-SHIP-2' });
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Trả hàng' }));
+
+    const retDialog = await screen.findByRole('dialog');
+    fireEvent.click(within(retDialog).getByRole('button', { name: 'Xác nhận trả hàng' }));
+    await waitFor(() => expect(calls.some((c) => c.path === '/orders/10/transition')).toBe(true));
+    expect(calls.find((c) => c.path === '/orders/10/transition')?.body).toEqual({
+      to: 'RETURNED',
+      lines: [
+        { order_item_id: 1, action: 'RESTOCK' },
+        { order_item_id: 2, action: 'RESTOCK' },
+      ],
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thao tác khác VK-SHIP-2' }));
+    const menu2 = await screen.findByRole('menu', { name: 'Thao tác đơn VK-SHIP-2' });
+    fireEvent.click(within(menu2).getByRole('menuitem', { name: /In phiếu/ }));
+    await waitFor(() => expect(window.location.pathname).toBe('/quan-tri/don-hang/10'));
+    expect(window.location.search).toBe('?print=1');
+    expect(await screen.findByLabelText('Phiếu giao hàng')).toBeTruthy();
+  });
+
+  it('cột Thao tác: nhân viên chỉ có quyền orders.view chỉ thấy Xem và In phiếu', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        const path = new URL(input, 'http://localhost').pathname.replace('/api/admin', '');
+        if (path === '/auth/me') {
+          return json(200, { ok: true, data: { id: 2, email: 'view@b.c', name: 'Xem', role: 'STAFF', permissions: ['orders.view'] } });
+        }
+        if (path === '/orders') return json(200, { ok: true, data: list([order({ id: 11, order_code: 'VK-VIEW-1' })]) });
+        return apiError(404, 'NOT_FOUND', 'Không tìm thấy.');
+      }),
+    );
+    open('/don-hang');
+
+    expect(await screen.findByRole('link', { name: 'Xem chi tiết VK-VIEW-1' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'In phiếu VK-VIEW-1' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Đóng gói/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Thu tiền/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Thao tác khác/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Tạo đơn' })).toBeNull();
+  });
 });
 
 describe('Tạo đơn', () => {

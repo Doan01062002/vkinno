@@ -1,13 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { Printer } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { Button, buttonClass } from '../components/Button';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { PageHeader } from '../components/PageHeader';
 import { StatusBadge } from '../components/StatusBadge';
-import { useToast } from '../components/Toast';
 import { ApiClientError, apiFetch } from '../lib/api';
+import { useMe } from '../lib/auth';
 import { formatDate, formatNumber, formatVnd } from '../lib/format';
 import {
   CHANNEL_LABELS,
@@ -17,11 +17,12 @@ import {
   type TransitionTarget,
 } from '../lib/orderFlow';
 import { OrderTimeline } from './orders/OrderTimeline';
-import { PaymentDialog, type PaymentBody } from './orders/PaymentDialog';
+import { PaymentDialog } from './orders/PaymentDialog';
 import { PrintSection } from './orders/PrintSection';
-import { ReturnDialog, type ReturnLine } from './orders/ReturnDialog';
+import { ReturnDialog } from './orders/ReturnDialog';
 import { ShippingForm } from './orders/ShippingForm';
 import { orderKey, type OrderDetailData } from './orders/types';
+import { useOrderPaymentMutation, useOrderTransitionMutation } from './orders/useOrderActions';
 
 function Section({ title, children, actions }: { title: string; children: ReactNode; actions?: ReactNode }) {
   return (
@@ -46,70 +47,51 @@ function Info({ label, children }: { label: string; children: ReactNode }) {
 
 /** Chi tiết đơn: thông tin, chuyển trạng thái, giao hàng, thu/hoàn tiền, dòng thời gian, in phiếu. */
 function OrderView({ order }: { order: OrderDetailData }) {
-  const toast = useToast();
-  const qc = useQueryClient();
+  const { can } = useMe();
+  const canManage = can('orders.manage');
+  const [searchParams] = useSearchParams();
+  const printParam = searchParams.get('print') === '1';
+
   const [confirm, setConfirm] = useState<TransitionTarget | null>(null);
   const [returning, setReturning] = useState(false);
   const [payKind, setPayKind] = useState<'RECEIPT' | 'REFUND' | null>(null);
-  const [printing, setPrinting] = useState(false);
+  const [printing, setPrinting] = useState(printParam);
   const [actionError, setActionError] = useState('');
   const [payError, setPayError] = useState('');
+  const printSectionRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!printParam) return;
+    setPrinting(true);
+    printSectionRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  }, [printParam]);
 
   const closed = order.order_status === 'CANCELLED' || order.order_status === 'RETURNED';
   const due = Math.max(0, order.total_amount - order.paid_amount);
   const overpaid = Math.max(0, order.paid_amount - order.total_amount);
 
-  const refreshAfterChange = () => {
-    void qc.invalidateQueries({ queryKey: ['/orders'] });
-    void qc.invalidateQueries({ queryKey: ['/products'] });
-    void qc.invalidateQueries({ queryKey: ['/reports/stock-movement'] });
-    void qc.invalidateQueries({ queryKey: ['product-picker'] });
-    void qc.invalidateQueries({
-      predicate: (q) => typeof q.queryKey[0] === 'string' && q.queryKey[0].startsWith('/inventory'),
-    });
-  };
-
-  const onError = (e: unknown, retry: () => void) => {
-    setActionError(e instanceof ApiClientError ? e.message : '');
-    if (e instanceof ApiClientError && e.status === 0) {
-      toast.error(e, { action: { label: 'Thử lại', onClick: retry } });
-    } else toast.error(e);
-  };
-
-  const transition = useMutation({
-    mutationFn: (v: { to: TransitionTarget; lines?: ReturnLine[] }) =>
-      apiFetch<OrderDetailData>(`/orders/${order.id}/transition`, { method: 'POST', json: v }),
-    onSuccess: (updated, v) => {
+  const transition = useOrderTransitionMutation({
+    onSuccess: () => {
       setConfirm(null);
       setReturning(false);
       setActionError('');
-      qc.setQueryData(orderKey(order.id), updated);
-      refreshAfterChange();
-      toast.success(`Đơn ${updated.order_code}: ${TRANSITIONS[v.to].label.toLowerCase()} thành công.`);
     },
-    onError: (e, v) => {
+    onError: (e) => {
       setConfirm(null);
-      // Xung đột kho/trạng thái: tải lại để màn hình phản ánh đúng đơn hiện tại.
-      void qc.invalidateQueries({ queryKey: orderKey(order.id) });
-      onError(e, () => transition.mutate(v));
+      setActionError(e instanceof ApiClientError ? e.message : '');
     },
   });
 
-  const payment = useMutation({
-    mutationFn: (body: PaymentBody) =>
-      apiFetch<{ overpaid_vnd?: number }>(`/orders/${order.id}/payments`, { method: 'POST', json: body }),
-    onSuccess: (res, body) => {
+  const payment = useOrderPaymentMutation({
+    onSuccess: () => {
       setPayKind(null);
       setPayError('');
       setActionError('');
-      void qc.invalidateQueries({ queryKey: orderKey(order.id) });
-      void qc.invalidateQueries({ queryKey: ['/orders'] });
-      toast.success(body.kind === 'REFUND' ? 'Đã ghi nhận hoàn tiền.' : 'Đã ghi nhận thu tiền.');
-      if (res?.overpaid_vnd) toast.info(`Đơn đang thu dư ${formatVnd(res.overpaid_vnd)}.`);
     },
-    onError: (e, body) => {
-      setPayError(e instanceof ApiClientError ? e.message : '');
-      onError(e, () => payment.mutate(body));
+    onError: (e) => {
+      const msg = e instanceof ApiClientError ? e.message : '';
+      setPayError(msg);
+      setActionError(msg);
     },
   });
 
@@ -118,7 +100,7 @@ function OrderView({ order }: { order: OrderDetailData }) {
     setPayKind(kind);
   };
 
-  const nexts = nextStatuses(order.order_status);
+  const nexts = canManage ? nextStatuses(order.order_status) : [];
 
   return (
     <>
@@ -222,24 +204,26 @@ function OrderView({ order }: { order: OrderDetailData }) {
             </Section>
 
             <Section title="Giao hàng">
-              <ShippingForm key={`${order.id}-${order.updated_at}`} order={order} readOnly={closed} />
+              <ShippingForm key={`${order.id}-${order.updated_at}`} order={order} readOnly={closed || !canManage} />
             </Section>
 
             <Section
               title="Thanh toán"
               actions={
-                <div className="flex gap-2">
-                  {!closed && (
-                    <Button size="sm" disabled={payment.isPending} onClick={() => openPay('RECEIPT')}>
-                      Thu tiền
-                    </Button>
-                  )}
-                  {order.paid_amount > 0 && (
-                    <Button size="sm" variant="secondary" disabled={payment.isPending} onClick={() => openPay('REFUND')}>
-                      Hoàn tiền
-                    </Button>
-                  )}
-                </div>
+                canManage ? (
+                  <div className="flex gap-2">
+                    {!closed && (
+                      <Button size="sm" disabled={payment.isPending} onClick={() => openPay('RECEIPT')}>
+                        Thu tiền
+                      </Button>
+                    )}
+                    {order.paid_amount > 0 && (
+                      <Button size="sm" variant="secondary" disabled={payment.isPending} onClick={() => openPay('REFUND')}>
+                        Hoàn tiền
+                      </Button>
+                    )}
+                  </div>
+                ) : undefined
               }
             >
               <dl className="grid gap-3 sm:grid-cols-3">
@@ -291,7 +275,7 @@ function OrderView({ order }: { order: OrderDetailData }) {
           </div>
         </div>
 
-        {printing && <PrintSection order={order} />}
+        <div ref={printSectionRef}>{printing && <PrintSection order={order} />}</div>
       </div>
 
       {confirm && (
@@ -303,7 +287,7 @@ function OrderView({ order }: { order: OrderDetailData }) {
           confirmLabel={TRANSITIONS[confirm].label}
           cancelLabel="Không"
           busy={transition.isPending}
-          onConfirm={() => transition.mutate({ to: confirm })}
+          onConfirm={() => transition.mutate({ orderId: order.id, orderCode: order.order_code, to: confirm })}
           onCancel={() => setConfirm(null)}
         />
       )}
@@ -313,7 +297,7 @@ function OrderView({ order }: { order: OrderDetailData }) {
         items={order.items}
         submitting={transition.isPending}
         onClose={() => setReturning(false)}
-        onSubmit={(lines) => transition.mutate({ to: 'RETURNED', lines })}
+        onSubmit={(lines) => transition.mutate({ orderId: order.id, orderCode: order.order_code, to: 'RETURNED', lines })}
       />
       <PaymentDialog
         kind={payKind}
@@ -323,7 +307,7 @@ function OrderView({ order }: { order: OrderDetailData }) {
         error={payError}
         maxRefund={order.paid_amount}
         onClose={() => setPayKind(null)}
-        onSubmit={(body) => payment.mutate(body)}
+        onSubmit={(body) => payment.mutate({ orderId: order.id, body })}
       />
     </>
   );

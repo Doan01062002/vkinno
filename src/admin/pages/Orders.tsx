@@ -2,16 +2,24 @@ import { FileUp, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { buttonClass } from '../components/Button';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { DataTable, listProps, type Column } from '../components/DataTable';
 import { inputClass } from '../components/Field';
 import { PageHeader } from '../components/PageHeader';
 import { StatusBadge, statusOptions } from '../components/StatusBadge';
+import { useToast } from '../components/Toast';
+import { ApiClientError, apiFetch } from '../lib/api';
+import { useMe } from '../lib/auth';
 import { formatDate, formatVnd } from '../lib/format';
-import { CHANNEL_LABELS } from '../lib/orderFlow';
+import { CHANNEL_LABELS, TRANSITIONS, type TransitionTarget } from '../lib/orderFlow';
 import { useListQuery } from '../lib/queries';
-import type { OrderRow } from './orders/types';
+import { OrderRowActions } from './orders/OrderRowActions';
+import { PaymentDialog } from './orders/PaymentDialog';
+import { ReturnDialog } from './orders/ReturnDialog';
+import type { OrderDetailData, OrderRow } from './orders/types';
+import { useOrderPaymentMutation, useOrderTransitionMutation } from './orders/useOrderActions';
 
-const COLUMNS: Column<OrderRow>[] = [
+const BASE_COLUMNS: Column<OrderRow>[] = [
   {
     key: 'order_code',
     header: 'Mã đơn',
@@ -43,6 +51,10 @@ const COLUMNS: Column<OrderRow>[] = [
 /** Danh sách đơn mọi kênh: lọc kênh, trạng thái, thanh toán, khoảng ngày; tìm theo mã, tên, SĐT. */
 export function Orders() {
   const navigate = useNavigate();
+  const toast = useToast();
+  const { can } = useMe();
+  const canManage = can('orders.manage');
+
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [channel, setChannel] = useState('');
@@ -52,16 +64,23 @@ export function Orders() {
     const s = params.get('status') ?? '';
     return statusOptions('order').some((o) => o.value === s) ? s : '';
   });
-  const [payment, setPayment] = useState('');
+  const [paymentFilter, setPaymentFilter] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
+
+  const [confirmTarget, setConfirmTarget] = useState<{ order: OrderRow; to: TransitionTarget } | null>(null);
+  const [payOrder, setPayOrder] = useState<OrderRow | null>(null);
+  const [payError, setPayError] = useState('');
+  const [returnDetail, setReturnDetail] = useState<OrderDetailData | null>(null);
+  const [loadingReturnId, setLoadingReturnId] = useState<number | null>(null);
+
   const query = useListQuery<OrderRow>('/orders', {
     q,
     page,
     page_size: 50,
     channel,
     status,
-    payment_status: payment,
+    payment_status: paymentFilter,
     from,
     to,
     stale_web: staleWeb ? '1' : '',
@@ -70,6 +89,64 @@ export function Orders() {
     set(v);
     setPage(1);
   };
+
+  const transition = useOrderTransitionMutation({
+    onSuccess: () => {
+      setConfirmTarget(null);
+      setReturnDetail(null);
+    },
+    onError: () => {
+      setConfirmTarget(null);
+    },
+  });
+
+  const paymentMutation = useOrderPaymentMutation({
+    onSuccess: () => {
+      setPayOrder(null);
+      setPayError('');
+    },
+    onError: (e) => {
+      setPayError(e instanceof ApiClientError ? e.message : '');
+    },
+  });
+
+  const openReturnDialog = async (row: OrderRow) => {
+    if (loadingReturnId === row.id) return;
+    setLoadingReturnId(row.id);
+    try {
+      const detail = await apiFetch<OrderDetailData>(`/orders/${row.id}`);
+      setReturnDetail(detail);
+    } catch (e) {
+      toast.error(e);
+    } finally {
+      setLoadingReturnId(null);
+    }
+  };
+
+  const columns: Column<OrderRow>[] = [
+    ...BASE_COLUMNS,
+    {
+      key: 'actions',
+      header: 'Thao tác',
+      align: 'right',
+      className: 'whitespace-nowrap',
+      cell: (o) => (
+        <OrderRowActions
+          order={o}
+          canManage={canManage}
+          loadingReturnId={loadingReturnId}
+          onTransition={(row, targetStatus) => setConfirmTarget({ order: row, to: targetStatus })}
+          onPayment={(row) => {
+            setPayError('');
+            setPayOrder(row);
+          }}
+          onReturn={(row) => void openReturnDialog(row)}
+        />
+      ),
+    },
+  ];
+
+  const payDue = payOrder ? Math.max(0, payOrder.total_amount - payOrder.paid_amount) : 0;
 
   return (
     <>
@@ -92,7 +169,7 @@ export function Orders() {
         </p>
       )}
       <DataTable
-        columns={COLUMNS}
+        columns={columns}
         {...listProps(query.data)}
         page={page}
         loading={query.isFetching}
@@ -117,7 +194,7 @@ export function Orders() {
                 </option>
               ))}
             </select>
-            <select aria-label="Thanh toán" value={payment} onChange={(e) => reset(setPayment)(e.target.value)} className={`${inputClass} sm:w-44`}>
+            <select aria-label="Thanh toán" value={paymentFilter} onChange={(e) => reset(setPaymentFilter)(e.target.value)} className={`${inputClass} sm:w-44`}>
               <option value="">Mọi thanh toán</option>
               {statusOptions('payment').map((o) => (
                 <option key={o.value} value={o.value}>
@@ -130,18 +207,75 @@ export function Orders() {
           </div>
         }
         actions={
-          <>
-            <Link to="/don-hang/nhap-file" className={buttonClass('secondary')}>
-              <FileUp size={16} aria-hidden />
-              Nhập file sàn
-            </Link>
-            <Link to="/don-hang/moi" className={buttonClass('primary')}>
-              <Plus size={16} aria-hidden />
-              Tạo đơn
-            </Link>
-          </>
+          canManage ? (
+            <>
+              <Link to="/don-hang/nhap-file" className={buttonClass('secondary')}>
+                <FileUp size={16} aria-hidden />
+                Nhập file sàn
+              </Link>
+              <Link to="/don-hang/moi" className={buttonClass('primary')}>
+                <Plus size={16} aria-hidden />
+                Tạo đơn
+              </Link>
+            </>
+          ) : undefined
         }
         empty="Chưa có đơn hàng nào"
+      />
+
+      {confirmTarget && (
+        <ConfirmDialog
+          open
+          danger={TRANSITIONS[confirmTarget.to].danger}
+          title={`${TRANSITIONS[confirmTarget.to].title} · ${confirmTarget.order.order_code}`}
+          message={TRANSITIONS[confirmTarget.to].message}
+          confirmLabel={TRANSITIONS[confirmTarget.to].label}
+          cancelLabel="Không"
+          busy={transition.isPending}
+          onConfirm={() =>
+            transition.mutate({
+              orderId: confirmTarget.order.id,
+              orderCode: confirmTarget.order.order_code,
+              to: confirmTarget.to,
+            })
+          }
+          onCancel={() => setConfirmTarget(null)}
+        />
+      )}
+
+      {returnDetail && (
+        <ReturnDialog
+          key={`${returnDetail.id}-${returnDetail.updated_at}`}
+          open
+          items={returnDetail.items}
+          submitting={transition.isPending}
+          onClose={() => setReturnDetail(null)}
+          onSubmit={(lines) =>
+            transition.mutate({
+              orderId: returnDetail.id,
+              orderCode: returnDetail.order_code,
+              to: 'RETURNED',
+              lines,
+            })
+          }
+        />
+      )}
+
+      <PaymentDialog
+        kind={payOrder ? 'RECEIPT' : null}
+        defaultAmount={payDue}
+        defaultMethod={payOrder?.payment_method ?? 'CASH'}
+        submitting={paymentMutation.isPending}
+        error={payError}
+        maxRefund={0}
+        onClose={() => {
+          setPayOrder(null);
+          setPayError('');
+        }}
+        onSubmit={(body) => {
+          if (!payOrder) return;
+          paymentMutation.mutate({ orderId: payOrder.id, body });
+        }}
       />
     </>
   );
