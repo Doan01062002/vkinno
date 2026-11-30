@@ -7,7 +7,7 @@ import { parseJsonArray, sqlToIso, type BlogPostRow, type FaqItem, type SourceIt
 
 export const SITE_URL = 'https://vkinno.vn';
 export const BLOG_PATH = '/cam-nang';
-export const PAGE_SIZE = 12;
+export const PAGE_SIZE = 6;
 const DEFAULT_IMAGE = '/images/og-vkinno.jpg';
 export const AI_NOTE =
   'Bài được biên soạn với sự hỗ trợ của công cụ AI và được đội ngũ kỹ thuật VKINNO rà soát nội dung trước khi đăng.';

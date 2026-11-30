@@ -200,13 +200,31 @@ describe('trang công khai cẩm nang', () => {
     expect(html).toContain('Bản xem trước');
   });
 
-  it('danh sách: 3 bài gốc, JSON-LD Blog; trang vượt quá trả 404', async () => {
+  it('danh sách: 3 bài gốc, JSON-LD Blog; phân trang 6 bài/trang và trang vượt quá trả 404', async () => {
     const env = await blogEnv();
     const html = await (await get(env, '/cam-nang')).text();
     expect(html.match(/class="vk-post-card /g)?.length).toBe(3);
     expect(html).toContain('<link rel="canonical" href="https://vkinno.vn/cam-nang" />');
     expect(schemaOf(html)).toMatchObject({ '@type': 'Blog' });
     expect((await get(env, '/cam-nang?trang=2')).status).toBe(404);
+
+    // Khi có 7 bài (PAGE_SIZE = 6): trang 1 hiện 6 bài + nút sang trang 2; trang 2 hiện 1 bài; trang 3 trả 404
+    for (let i = 1; i <= 4; i += 1) {
+      await env.DB.prepare(
+        "INSERT INTO blog_posts (slug, title, seo_title, meta_description, summary, content_html, status, origin, word_count, published_at) VALUES (?, ?, ?, '', '', '<p>a</p>', 'published', 'manual', 100, datetime('now'))",
+      )
+        .bind(`bai-phan-trang-${i}`, `Bài phân trang ${i}`, `Bài phân trang ${i}`)
+        .run();
+    }
+    const p1Html = await (await get(env, '/cam-nang')).text();
+    expect(p1Html.match(/class="vk-post-card /g)?.length).toBe(6);
+    expect(p1Html).toContain('href="/cam-nang?trang=2"');
+    const p2Res = await get(env, '/cam-nang?trang=2');
+    expect(p2Res.status).toBe(200);
+    const p2Html = await p2Res.text();
+    expect(p2Html.match(/class="vk-post-card /g)?.length).toBe(1);
+    expect(p2Html).toContain('<link rel="canonical" href="https://vkinno.vn/cam-nang?trang=2" />');
+    expect((await get(env, '/cam-nang?trang=3')).status).toBe(404);
   });
 
   it('sitemap cẩm nang và robots theo host', async () => {
