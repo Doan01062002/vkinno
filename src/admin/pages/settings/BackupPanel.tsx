@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { DatabaseBackup } from 'lucide-react';
+import { useState } from 'react';
 import { Button } from '../../components/Button';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { useToast } from '../../components/Toast';
 import { apiFetch } from '../../lib/api';
 import { formatDate, formatNumber } from '../../lib/format';
@@ -18,6 +20,7 @@ const kb = (b: number) => formatNumber(Math.max(1, Math.round(b / 1024)));
 export function BackupPanel() {
   const toast = useToast();
   const qc = useQueryClient();
+  const [confirmRun, setConfirmRun] = useState(false);
   const latest = useQuery({ queryKey: LATEST_KEY, queryFn: () => apiFetch<LatestBackup | null>('/backup/latest') });
   const run = useMutation({
     mutationFn: () => apiFetch<{ key: string; bytes: number }>('/backup/run', { method: 'POST' }),
@@ -26,6 +29,7 @@ export function BackupPanel() {
       toast.success('Đã sao lưu dữ liệu.');
     },
     onError: (e) => toast.error(e, { action: { label: 'Thử lại', onClick: () => run.mutate() } }),
+    onSettled: () => setConfirmRun(false),
   });
   return (
     <div className="max-w-2xl space-y-3">
@@ -43,7 +47,7 @@ export function BackupPanel() {
         </p>
       )}
       {latest.isError && <p className="text-sm text-danger">Không tải được thông tin bản sao lưu gần nhất.</p>}
-      <Button onClick={() => run.mutate()} loading={run.isPending}>
+      <Button onClick={() => setConfirmRun(true)} loading={run.isPending}>
         <DatabaseBackup size={16} aria-hidden /> Sao lưu ngay
       </Button>
       {run.data && (
@@ -51,6 +55,15 @@ export function BackupPanel() {
           Đã tạo bản sao lưu <code className="font-mono">{run.data.key}</code> ({kb(run.data.bytes)} KB).
         </p>
       )}
+      <ConfirmDialog
+        open={confirmRun}
+        title="Sao lưu dữ liệu ngay?"
+        message="Hệ thống sẽ đóng gói toàn bộ dữ liệu hiện tại thành một bản sao lưu mới trên máy chủ."
+        confirmLabel="Sao lưu ngay"
+        busy={run.isPending}
+        onConfirm={() => run.mutate()}
+        onCancel={() => setConfirmRun(false)}
+      />
     </div>
   );
 }

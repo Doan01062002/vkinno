@@ -89,6 +89,7 @@ export function BlogPostEdit() {
   const [form, setForm] = useState<FormState | null>(null);
   const [forceAsk, setForceAsk] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<'publish' | 'archive' | 'rewrite' | 'genImage' | null>(null);
   const [tab, setTab] = useState<'edit' | 'preview'>('edit');
 
   useEffect(() => {
@@ -114,11 +115,13 @@ export function BlogPostEdit() {
       return apiFetch<PostDetail>(`/blog/posts/${id}/status`, { method: 'POST', json: { status, force: Boolean(force) } });
     },
     onSuccess: (_p, v) => {
+      setConfirmAction(null);
       setForceAsk(null);
       invalidate();
       toast.success(v.status === 'published' ? 'Đã đăng lên web' : v.status === 'archived' ? 'Đã gỡ khỏi web' : 'Đã đổi trạng thái');
     },
     onError: (e) => {
+      setConfirmAction(null);
       if (e instanceof ApiClientError && e.code === 'QUALITY') {
         setForceAsk(((e.details as { blocking?: string[] }) ?? {}).blocking ?? []);
         return;
@@ -149,6 +152,7 @@ export function BlogPostEdit() {
       toast.success('Đã tạo ảnh bìa AI mới và lưu nén WebP.');
     },
     onError: (e) => toast.error(e),
+    onSettled: () => setConfirmAction(null),
   });
 
   const rewrite = useMutation({
@@ -165,6 +169,7 @@ export function BlogPostEdit() {
       else toast.error(updated.result?.message || 'Đã thử viết lại nhưng bài vẫn còn lỗi chặn.');
     },
     onError: (e) => toast.error(e),
+    onSettled: () => setConfirmAction(null),
   });
 
   if (post.isLoading || (!form && !post.isError)) return <p className="text-sm text-muted">Đang tải…</p>;
@@ -209,11 +214,11 @@ export function BlogPostEdit() {
               <ExternalLink size={16} aria-hidden /> {p.status === 'published' ? 'Xem trên web' : 'Xem trước'}
             </a>
             {p.status === 'published' ? (
-              <Button variant="secondary" onClick={() => setStatus.mutate({ status: 'archived' })} loading={setStatus.isPending}>
+              <Button variant="secondary" onClick={() => setConfirmAction('archive')} loading={setStatus.isPending}>
                 Gỡ khỏi web
               </Button>
             ) : (
-              <Button onClick={() => setStatus.mutate({ status: 'published' })} loading={setStatus.isPending} disabled={busy}>
+              <Button onClick={() => setConfirmAction('publish')} loading={setStatus.isPending} disabled={busy}>
                 <CheckCircle2 size={16} aria-hidden /> Duyệt & đăng
               </Button>
             )}
@@ -373,7 +378,7 @@ export function BlogPostEdit() {
                 </ul>
                 {p.status !== 'published' && (
                   <div className="mt-3">
-                    <Button type="button" size="sm" variant="secondary" loading={rewrite.isPending} disabled={busy} onClick={() => rewrite.mutate()}>
+                    <Button type="button" size="sm" variant="secondary" loading={rewrite.isPending} disabled={busy} onClick={() => setConfirmAction('rewrite')}>
                       <Sparkles size={14} aria-hidden /> AI viết lại đạt chuẩn
                     </Button>
                     {rewrite.isPending && <p className="mt-1 text-xs text-muted">Đang nhờ AI biên tập lại bài cho đạt chuẩn SEO…</p>}
@@ -403,7 +408,7 @@ export function BlogPostEdit() {
           <section className="space-y-3 rounded-xl border border-line bg-surface p-4">
             <h2 className="text-sm font-semibold text-fg">Ảnh & sản phẩm</h2>
             <ImageUploader value={form.image_url} onChange={(url) => set('image_url', url)} />
-            <Button type="button" variant="secondary" size="sm" loading={genImage.isPending} onClick={() => genImage.mutate()}>
+            <Button type="button" variant="secondary" size="sm" loading={genImage.isPending} onClick={() => setConfirmAction('genImage')}>
               <Sparkles size={14} aria-hidden /> Tạo ảnh bìa AI
             </Button>
             <Field label="Đường dẫn ảnh" htmlFor="bp-img">
@@ -446,6 +451,45 @@ export function BlogPostEdit() {
         busy={setStatus.isPending}
         onConfirm={() => setStatus.mutate({ status: 'published', force: true })}
         onCancel={() => setForceAsk(null)}
+      />
+      <ConfirmDialog
+        open={confirmAction !== null}
+        title={
+          confirmAction === 'archive'
+            ? 'Gỡ bài khỏi website?'
+            : confirmAction === 'publish'
+              ? 'Duyệt & đăng bài lên web?'
+              : confirmAction === 'rewrite'
+                ? 'Nhờ AI viết lại bài?'
+                : 'Tạo ảnh bìa AI mới?'
+        }
+        message={
+          confirmAction === 'archive'
+            ? `Bài "${p.title}" sẽ không còn hiển thị trên trang Cẩm nang cho đến khi được đăng lại.`
+            : confirmAction === 'publish'
+              ? `Bài "${p.title}" sẽ hiển thị công khai trên /cam-nang và được đưa vào sitemap.`
+              : confirmAction === 'rewrite'
+                ? 'AI sẽ biên tập lại nội dung để đạt chuẩn từ khoá và ghi đè lên bản nháp hiện tại.'
+                : 'Hệ thống sẽ tạo ảnh bìa AI mới và thay ảnh bìa hiện tại của bài viết.'
+        }
+        confirmLabel={
+          confirmAction === 'archive'
+            ? 'Gỡ khỏi web'
+            : confirmAction === 'publish'
+              ? 'Duyệt & đăng'
+              : confirmAction === 'rewrite'
+                ? 'Viết lại'
+                : 'Tạo ảnh bìa'
+        }
+        danger={confirmAction === 'archive'}
+        busy={busy}
+        onConfirm={() => {
+          if (confirmAction === 'archive') setStatus.mutate({ status: 'archived' });
+          else if (confirmAction === 'publish') setStatus.mutate({ status: 'published' });
+          else if (confirmAction === 'rewrite') rewrite.mutate();
+          else if (confirmAction === 'genImage') genImage.mutate();
+        }}
+        onCancel={() => setConfirmAction(null)}
       />
       <ConfirmDialog
         open={deleting}

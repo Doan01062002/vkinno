@@ -3,6 +3,7 @@ import { AlertTriangle, Check, RefreshCw, RotateCcw } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { Button } from '../../components/Button';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Field, inputClass } from '../../components/Field';
 import { useToast } from '../../components/Toast';
 import { apiFetch, errorMessage, type ListResult } from '../../lib/api';
@@ -98,6 +99,7 @@ const DOT: Record<string, string> = { success: 'bg-success', warning: 'bg-warnin
 function StatusCard({ status }: { status: Status }) {
   const qc = useQueryClient();
   const toast = useToast();
+  const [confirmSync, setConfirmSync] = useState(false);
   const sync = useMutation({
     mutationFn: () => apiFetch<SyncResult>('/pancake/sync', { method: 'POST' }),
     onSuccess: () => {
@@ -105,6 +107,7 @@ function StatusCard({ status }: { status: Status }) {
       void qc.invalidateQueries({ queryKey: ['/orders'] });
     },
     onError: (e) => toast.error(e, { action: { label: 'Thử lại', onClick: () => sync.mutate() } }),
+    onSettled: () => setConfirmSync(false),
   });
   const h = health(status);
   const c = status.counts_7d;
@@ -127,7 +130,7 @@ function StatusCard({ status }: { status: Status }) {
           </p>
           {h.hint && <p className="mt-0.5 text-sm text-muted">{h.hint}</p>}
         </div>
-        <Button variant="secondary" onClick={() => sync.mutate()} loading={sync.isPending} disabled={!status.has_api_key || !status.enabled}>
+        <Button variant="secondary" onClick={() => setConfirmSync(true)} loading={sync.isPending} disabled={!status.has_api_key || !status.enabled}>
           <RefreshCw size={16} aria-hidden /> Đồng bộ ngay
         </Button>
       </div>
@@ -163,6 +166,15 @@ function StatusCard({ status }: { status: Status }) {
       </div>
 
       {sync.data && <SyncSummary result={sync.data} />}
+      <ConfirmDialog
+        open={confirmSync}
+        title="Đồng bộ dữ liệu Pancake POS ngay?"
+        message="Hệ thống sẽ kéo đơn hàng mới từ Pancake POS và đẩy lại tồn kho có thể bán sang Pancake."
+        confirmLabel="Đồng bộ ngay"
+        busy={sync.isPending}
+        onConfirm={() => sync.mutate()}
+        onCancel={() => setConfirmSync(false)}
+      />
     </section>
   );
 }
@@ -260,6 +272,7 @@ function SettingsForm({ status }: { status: Status }) {
 function EventItem({ ev, actions }: { ev: PancakeEvent; actions?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
+  const [confirmEvent, setConfirmEvent] = useState<'retry' | 'resolve' | null>(null);
   const refresh = () => {
     void qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('/pancake') });
     void qc.invalidateQueries({ queryKey: ['/orders'] });
@@ -272,6 +285,7 @@ function EventItem({ ev, actions }: { ev: PancakeEvent; actions?: boolean }) {
       else toast.error(new Error(`${RESULT_LABEL[r.result].label}: ${r.message}`));
     },
     onError: (e) => toast.error(e),
+    onSettled: () => setConfirmEvent(null),
   });
   const resolve = useMutation({
     mutationFn: () => apiFetch(`/pancake/events/${ev.id}/resolve`, { method: 'POST' }),
@@ -280,6 +294,7 @@ function EventItem({ ev, actions }: { ev: PancakeEvent; actions?: boolean }) {
       toast.success('Đã đánh dấu đã xử lý.');
     },
     onError: (e) => toast.error(e),
+    onSettled: () => setConfirmEvent(null),
   });
   const market = ev.marketplace_id ? (MARKETPLACE[ev.marketplace_id] ?? `Sàn ${ev.marketplace_id}`) : 'Pancake';
   const busy = retry.isPending || resolve.isPending;
@@ -304,17 +319,31 @@ function EventItem({ ev, actions }: { ev: PancakeEvent; actions?: boolean }) {
             </Link>
           )}
           {actions && (ev.result === 'NEEDS_MAPPING' || ev.result === 'ERROR') && (
-            <Button size="sm" variant="secondary" onClick={() => retry.mutate()} loading={retry.isPending} disabled={busy}>
+            <Button size="sm" variant="secondary" onClick={() => setConfirmEvent('retry')} loading={retry.isPending} disabled={busy}>
               <RotateCcw size={14} aria-hidden /> Xử lý lại
             </Button>
           )}
           {actions && (
-            <Button size="sm" variant="ghost" onClick={() => resolve.mutate()} loading={resolve.isPending} disabled={busy}>
+            <Button size="sm" variant="ghost" onClick={() => setConfirmEvent('resolve')} loading={resolve.isPending} disabled={busy}>
               <Check size={14} aria-hidden /> Đã xử lý
             </Button>
           )}
         </div>
       )}
+      <ConfirmDialog
+        open={confirmEvent !== null}
+        title={confirmEvent === 'retry' ? 'Xử lý lại sự kiện Pancake?' : 'Đánh dấu sự kiện đã xử lý?'}
+        message={
+          confirmEvent === 'retry'
+            ? `Thử nhập/cập nhật lại đơn ${market} ${ev.marketplace_order_id ?? `#${ev.pancake_order_id.split('-').pop()}`} từ dữ liệu Pancake.`
+            : 'Sự kiện sẽ được đóng khỏi danh sách cần xử lý và không tự nhắc lại nữa.'
+        }
+        confirmLabel={confirmEvent === 'retry' ? 'Xử lý lại' : 'Đã xử lý'}
+        danger={confirmEvent === 'resolve'}
+        busy={busy}
+        onConfirm={() => (confirmEvent === 'retry' ? retry.mutate() : resolve.mutate())}
+        onCancel={() => setConfirmEvent(null)}
+      />
     </li>
   );
 }

@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { DEFAULT_COLUMN_MAPS, type Channel, type ColumnMap } from '../../../shared/marketplace';
 import { Button } from '../../components/Button';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Field, inputClass } from '../../components/Field';
 import { useToast } from '../../components/Toast';
 import { apiFetch, errorMessage } from '../../lib/api';
@@ -42,6 +43,7 @@ function ChannelEditor({ channel, label, stored }: { channel: Channel; label: st
   const isSet = !!stored && typeof stored === 'object';
   const [draft, setDraft] = useState<Partial<ColumnMap>>({});
   const [error, setError] = useState('');
+  const [confirmReset, setConfirmReset] = useState(false);
 
   useEffect(() => {
     setDraft(isSet ? { ...(stored as ColumnMap) } : {});
@@ -50,11 +52,15 @@ function ChannelEditor({ channel, label, stored }: { channel: Channel; label: st
   const save = useMutation({
     mutationFn: (map: ColumnMap) => apiFetch('/settings', { method: 'PUT', json: { [`import.columns.${channel}`]: map } }),
     onSuccess: () => {
+      setConfirmReset(false);
       void qc.invalidateQueries({ queryKey: [SETTINGS_KEY] });
       setError('');
       toast.success(`Đã lưu ánh xạ cột ${label}.`);
     },
-    onError: (e) => setError(errorMessage(e)),
+    onError: (e) => {
+      setConfirmReset(false);
+      setError(errorMessage(e));
+    },
   });
 
   return (
@@ -86,10 +92,20 @@ function ChannelEditor({ channel, label, stored }: { channel: Channel; label: st
         <Button loading={save.isPending} onClick={() => save.mutate(completeMap(draft, channel))}>
           Lưu ánh xạ {label}
         </Button>
-        <Button variant="secondary" disabled={save.isPending} onClick={() => save.mutate({ ...DEFAULT_COLUMN_MAPS[channel] })}>
+        <Button variant="secondary" disabled={save.isPending} onClick={() => setConfirmReset(true)}>
           Khôi phục mặc định
         </Button>
       </div>
+      <ConfirmDialog
+        open={confirmReset}
+        title={`Khôi phục ánh xạ cột ${label}?`}
+        message={`Toàn bộ tên cột tuỳ chỉnh của sàn ${label} sẽ bị ghi đè về mặc định ban đầu.`}
+        confirmLabel="Khôi phục mặc định"
+        danger
+        busy={save.isPending}
+        onConfirm={() => save.mutate({ ...DEFAULT_COLUMN_MAPS[channel] })}
+        onCancel={() => setConfirmReset(false)}
+      />
     </section>
   );
 }

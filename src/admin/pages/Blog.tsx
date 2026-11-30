@@ -214,14 +214,21 @@ function TopicsTab() {
   const [page, setPage] = useState(1);
   const [adding, setAdding] = useState(false);
   const [deleting, setDeleting] = useState<TopicRow | null>(null);
+  const [confirmPatch, setConfirmPatch] = useState<{ topic: TopicRow; status: 'skipped' | 'pending' } | null>(null);
   const query = useListQuery<TopicRow>('/blog/topics', { page, page_size: 50 });
   const refresh = () => void qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('/blog') });
 
   const patch = useMutation({
     mutationFn: ({ id, body }: { id: number; body: Record<string, unknown> }) =>
       apiFetch(`/blog/topics/${id}`, { method: 'PUT', json: body }),
-    onSuccess: refresh,
-    onError: (e) => toast.error(e),
+    onSuccess: () => {
+      setConfirmPatch(null);
+      refresh();
+    },
+    onError: (e) => {
+      setConfirmPatch(null);
+      toast.error(e);
+    },
   });
   const remove = useMutation({
     mutationFn: (id: number) => apiFetch(`/blog/topics/${id}`, { method: 'DELETE' }),
@@ -280,11 +287,11 @@ function TopicsTab() {
         ) : (
           <div className="flex justify-end gap-1">
             {t.status === 'pending' ? (
-              <Button size="sm" variant="ghost" onClick={() => patch.mutate({ id: t.id, body: { status: 'skipped' } })}>
+              <Button size="sm" variant="ghost" onClick={() => setConfirmPatch({ topic: t, status: 'skipped' })}>
                 Bỏ qua
               </Button>
             ) : (
-              <Button size="sm" variant="ghost" onClick={() => patch.mutate({ id: t.id, body: { status: 'pending' } })}>
+              <Button size="sm" variant="ghost" onClick={() => setConfirmPatch({ topic: t, status: 'pending' })}>
                 Viết lại
               </Button>
             )}
@@ -312,6 +319,21 @@ function TopicsTab() {
         empty="Hàng đợi trống — thêm chủ đề để AI có việc viết"
       />
       <TopicDialog open={adding} onClose={() => setAdding(false)} onSaved={refresh} />
+      <ConfirmDialog
+        open={Boolean(confirmPatch)}
+        title={confirmPatch?.status === 'skipped' ? 'Bỏ qua chủ đề này?' : 'Đưa chủ đề vào lại hàng đợi?'}
+        message={
+          confirmPatch?.status === 'skipped'
+            ? `AI sẽ bỏ qua chủ đề "${confirmPatch.topic.primary_keyword}" trong các lần viết tự động.`
+            : `Chủ đề "${confirmPatch?.topic.primary_keyword}" sẽ được xếp lại vào hàng đợi viết tự động.`
+        }
+        confirmLabel={confirmPatch?.status === 'skipped' ? 'Bỏ qua' : 'Viết lại'}
+        busy={patch.isPending}
+        onConfirm={() =>
+          confirmPatch && patch.mutate({ id: confirmPatch.topic.id, body: { status: confirmPatch.status } })
+        }
+        onCancel={() => setConfirmPatch(null)}
+      />
       <ConfirmDialog
         open={Boolean(deleting)}
         title="Xoá chủ đề?"
@@ -419,6 +441,7 @@ function AutoTab() {
     seo_guidelines: '',
   });
   const [confirmAuto, setConfirmAuto] = useState(false);
+  const [confirmGenerate, setConfirmGenerate] = useState(false);
   useEffect(() => {
     if (status.data) {
       const s = status.data;
@@ -452,6 +475,7 @@ function AutoTab() {
       else toast.success(r.message);
     },
     onError: (e) => toast.error(e),
+    onSettled: () => setConfirmGenerate(false),
   });
 
   if (status.isLoading) return <p className="text-sm text-muted">Đang tải…</p>;
@@ -594,7 +618,7 @@ function AutoTab() {
             </Button>
             <Button
               variant="secondary"
-              onClick={() => generate.mutate()}
+              onClick={() => setConfirmGenerate(true)}
               loading={generate.isPending}
               disabled={!s.has_api_key || left === 0 || s.pending_topics === 0}
             >
@@ -649,6 +673,15 @@ function AutoTab() {
           setConfirmAuto(false);
         }}
         onCancel={() => setConfirmAuto(false)}
+      />
+      <ConfirmDialog
+        open={confirmGenerate}
+        title="Chạy AI viết 1 bài ngay?"
+        message={`Hệ thống sẽ lấy chủ đề ưu tiên cao nhất trong hàng đợi, gọi Gemini viết bài và tạo ảnh bìa AI (tốn 1 lượt bấm tay trong ngày, còn ${left}/${s.manual_runs_limit} lượt).`}
+        confirmLabel="Viết bài ngay"
+        busy={generate.isPending}
+        onConfirm={() => generate.mutate()}
+        onCancel={() => setConfirmGenerate(false)}
       />
     </div>
   );

@@ -314,6 +314,8 @@ describe('Cài đặt', () => {
     const shopee = await screen.findByRole('region', { name: 'Ánh xạ cột Shopee' });
     expect((within(shopee).getByLabelText('Mã đơn') as HTMLInputElement).placeholder).toBe(DEFAULT_COLUMN_MAPS.SHOPEE.order_id);
     fireEvent.click(within(shopee).getByRole('button', { name: 'Khôi phục mặc định' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Khôi phục mặc định' }));
     await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
     expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ 'import.columns.SHOPEE': DEFAULT_COLUMN_MAPS.SHOPEE });
     expect(completeMap({ order_id: ' Mã ' }, 'TIKTOK')).toEqual({ ...DEFAULT_COLUMN_MAPS.TIKTOK, order_id: 'Mã' });
@@ -398,6 +400,8 @@ describe('Cài đặt', () => {
     });
     open('/cai-dat/sao-luu');
     fireEvent.click(await screen.findByRole('button', { name: /Sao lưu ngay/ }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Sao lưu ngay' }));
     const info = await screen.findByText(/20 KB/);
     expect(info.textContent).toContain('backups/2026-11-13.json.gz');
     expect(calls.some((c) => c.method === 'POST' && c.path === '/backup/run')).toBe(true);

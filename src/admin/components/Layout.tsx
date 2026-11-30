@@ -5,6 +5,7 @@ import { useLogout, useMe } from '../lib/auth';
 import { useTheme } from '../lib/theme';
 import { menuItem, ROUTES, visibleMenu } from '../routes';
 import { NotificationBell } from './NotificationBell';
+import { ConfirmDialog } from './ConfirmDialog';
 import { useToast } from './Toast';
 
 /** Tìm route đang mở để dựng breadcrumb: "Quản trị › Đơn hàng › Chi tiết đơn". */
@@ -61,6 +62,7 @@ function Sidebar({ onNavigate }: { onNavigate: () => void }) {
 /** Vỏ ứng dụng: menu trái (ngăn kéo trên điện thoại), đầu trang có breadcrumb, chế độ tối, đăng xuất. */
 export function Layout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
   const { user, isAdmin } = useMe();
   const { theme, toggle } = useTheme();
   const logout = useLogout();
@@ -93,8 +95,14 @@ export function Layout() {
 
   const onLogout = () =>
     logout.mutate(undefined, {
-      onSuccess: () => navigate('/dang-nhap', { replace: true }),
-      onError: (e) => toast.error(e),
+      onSuccess: () => {
+        setConfirmLogout(false);
+        navigate('/dang-nhap', { replace: true });
+      },
+      onError: (e) => {
+        setConfirmLogout(false);
+        toast.error(e);
+      },
     });
 
   return (
@@ -183,7 +191,7 @@ export function Layout() {
 
           <button
             type="button"
-            onClick={onLogout}
+            onClick={() => setConfirmLogout(true)}
             disabled={logout.isPending}
             aria-label="Đăng xuất"
             title="Đăng xuất"
@@ -197,6 +205,16 @@ export function Layout() {
           <Outlet />
         </main>
       </div>
+
+      <ConfirmDialog
+        open={confirmLogout}
+        title="Đăng xuất khỏi trang quản trị?"
+        message="Phiên đăng nhập hiện tại sẽ kết thúc. Hãy chắc chắn anh đã lưu các biểu mẫu đang mở."
+        confirmLabel="Đăng xuất"
+        busy={logout.isPending}
+        onConfirm={onLogout}
+        onCancel={() => setConfirmLogout(false)}
+      />
     </div>
   );
 }

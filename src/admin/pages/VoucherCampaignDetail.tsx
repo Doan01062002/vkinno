@@ -15,6 +15,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { Button } from '../components/Button';
 import { DataTable, listProps, type Column } from '../components/DataTable';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { Field, inputClass } from '../components/Field';
 import { FormDialog } from '../components/FormDialog';
 import { PageHeader } from '../components/PageHeader';
@@ -60,6 +61,8 @@ export function VoucherCampaignDetail() {
 
   const [editing, setEditing] = useState(false);
   const [editForm, setEditForm] = useState<CampaignFormState | null>(null);
+  const [confirmToggleCamp, setConfirmToggleCamp] = useState(false);
+  const [confirmToggleCode, setConfirmToggleCode] = useState<VoucherCodeRow | null>(null);
 
   const [genOpen, setGenOpen] = useState(false);
   const [genCount, setGenCount] = useState(2000);
@@ -101,10 +104,14 @@ export function VoucherCampaignDetail() {
   const toggleCampMut = useMutation({
     mutationFn: () => apiFetch<{ is_active: number }>(`/vouchers/campaigns/${id}/toggle`, { method: 'POST' }),
     onSuccess: (r) => {
+      setConfirmToggleCamp(false);
       toast.success(r.is_active === 1 ? 'Đã kích hoạt lại chiến dịch' : 'Đã tạm ngưng chiến dịch');
       refresh();
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => {
+      setConfirmToggleCamp(false);
+      toast.error(errorMessage(e));
+    },
   });
 
   const updateMut = useMutation({
@@ -170,10 +177,14 @@ export function VoucherCampaignDetail() {
   const toggleCodeMut = useMutation({
     mutationFn: (codeId: number) => apiFetch(`/vouchers/codes/${codeId}/toggle`, { method: 'POST' }),
     onSuccess: () => {
+      setConfirmToggleCode(null);
       toast.success('Đã cập nhật trạng thái mã');
       refresh();
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) => {
+      setConfirmToggleCode(null);
+      toast.error(errorMessage(e));
+    },
   });
 
   const applyExcelSelection = (sheets: ParsedExcelSheet[], sheetIdx: number, forcedColIdx?: number) => {
@@ -267,7 +278,7 @@ export function VoucherCampaignDetail() {
             size="sm"
             onClick={(e) => {
               e.stopPropagation();
-              toggleCodeMut.mutate(r.id);
+              setConfirmToggleCode(r);
             }}
             disabled={toggleCodeMut.isPending}
           >
@@ -339,7 +350,7 @@ export function VoucherCampaignDetail() {
             </Button>
             <Button
               variant={c.is_active === 1 ? 'secondary' : 'primary'}
-              onClick={() => toggleCampMut.mutate()}
+              onClick={() => setConfirmToggleCamp(true)}
               disabled={toggleCampMut.isPending}
             >
               {c.is_active === 1 ? (
@@ -590,6 +601,36 @@ export function VoucherCampaignDetail() {
           )}
         </div>
       </FormDialog>
+
+      <ConfirmDialog
+        open={confirmToggleCamp}
+        title={c.is_active === 1 ? 'Tạm ngưng chiến dịch?' : 'Kích hoạt lại chiến dịch?'}
+        message={
+          c.is_active === 1
+            ? `Chiến dịch "${c.name}" sẽ tạm ngừng áp dụng trên website cho tất cả các mã chưa dùng.`
+            : `Chiến dịch "${c.name}" sẽ được mở hoạt động trở lại nếu đang trong thời gian hiệu lực.`
+        }
+        confirmLabel={c.is_active === 1 ? 'Tạm ngưng' : 'Kích hoạt lại'}
+        danger={c.is_active === 1}
+        busy={toggleCampMut.isPending}
+        onConfirm={() => toggleCampMut.mutate()}
+        onCancel={() => setConfirmToggleCamp(false)}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmToggleCode)}
+        title={confirmToggleCode?.status === 'DISABLED' ? 'Mở lại mã ưu đãi?' : 'Khoá mã ưu đãi?'}
+        message={
+          confirmToggleCode?.status === 'DISABLED'
+            ? `Mã "${confirmToggleCode.code}" sẽ được phép sử dụng lại khi đặt hàng.`
+            : `Khoá mã "${confirmToggleCode?.code}" — khách sẽ không áp dụng được mã này nữa.`
+        }
+        confirmLabel={confirmToggleCode?.status === 'DISABLED' ? 'Mở lại' : 'Khoá mã'}
+        danger={confirmToggleCode?.status !== 'DISABLED'}
+        busy={toggleCodeMut.isPending}
+        onConfirm={() => confirmToggleCode && toggleCodeMut.mutate(confirmToggleCode.id)}
+        onCancel={() => setConfirmToggleCode(null)}
+      />
     </>
   );
 }
