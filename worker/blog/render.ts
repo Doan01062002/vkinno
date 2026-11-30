@@ -120,6 +120,7 @@ export function postSchema(post: BlogPostRow, author: string): Record<string, un
 export function postCard(post: BlogPostRow): string {
   const href = `${BLOG_PATH}/${esc(post.slug)}`;
   const img = esc(post.image_url || DEFAULT_IMAGE);
+  const pinned = Number(post.is_pinned) === 1;
   return `
 <article class="vk-post-card group">
   <a href="${href}" class="vk-post-card__media" tabindex="-1" aria-hidden="true">
@@ -127,14 +128,14 @@ export function postCard(post: BlogPostRow): string {
   </a>
   <div class="vk-post-card__body">
     <div class="vk-post-card__meta">
-      <span class="vk-chip">Hướng dẫn</span>
+      <span class="vk-chip">${pinned ? 'Ghim · Hỗ trợ' : 'Hướng dẫn'}</span>
       <span>${vnDate(post.published_at || post.created_at)}</span>
       <span aria-hidden="true">·</span>
       <span>${readingMinutes(post.word_count)} phút đọc</span>
     </div>
     <h2 class="vk-post-card__title"><a href="${href}">${esc(post.title)}</a></h2>
     <p class="vk-post-card__summary">${esc(post.summary)}</p>
-    <a href="${href}" class="vk-post-card__more">Đọc hướng dẫn ${svg('move-right')}</a>
+    <a href="${href}" class="vk-post-card__more">${pinned ? 'Xem hỗ trợ' : 'Đọc hướng dẫn'} ${svg('move-right')}</a>
   </div>
 </article>`;
 }
@@ -415,11 +416,12 @@ export function renderSitemapIndex(opts: { lastProdMod?: string; lastBlogMod?: s
   ].join('\n');
 }
 
-/** 3 thẻ bài Cẩm nang mới nhất để chèn trực tiếp vào HTML Trang chủ (giúp Googlebot đi từ `/` thấy ngay bài mới). */
+/** 3 thẻ bài Cẩm nang mới nhất (bài ghim lên đầu) để chèn trực tiếp vào HTML Trang chủ. */
 export function renderHomeBlogCards(rows: BlogPostRow[]): string {
   return rows
-    .map(
-      (post) => `<a class="group space-y-4 flex flex-col justify-between bg-[#F8FAFC] p-4 rounded-2xl border border-[#E2E8F0] hover:shadow-md transition-all" href="${BLOG_PATH}/${esc(post.slug)}">
+    .map((post) => {
+      const pinned = Number(post.is_pinned) === 1;
+      return `<a class="group space-y-4 flex flex-col justify-between bg-[#F8FAFC] p-4 rounded-2xl border border-[#E2E8F0] hover:shadow-md transition-all" href="${BLOG_PATH}/${esc(post.slug)}">
   <div class="space-y-3">
     <div class="w-full aspect-[16/10] overflow-hidden rounded-xl bg-white relative">
       <img
@@ -434,7 +436,7 @@ export function renderHomeBlogCards(rows: BlogPostRow[]): string {
     <div class="flex items-center text-xs font-bold text-[#475569] uppercase tracking-wider gap-2">
       <span class="inline-flex items-center gap-1">${svg('calendar-days', 'text-[#A84B00]')} ${vnDate(post.published_at || post.created_at)}</span>
       <span>•</span>
-      <span>Cẩm nang kỹ thuật</span>
+      ${pinned ? '<span class="inline-flex items-center px-2 py-0.5 rounded-full bg-[#1E2B6B] text-white text-[11px] font-extrabold">Ghim • Hỗ trợ</span>' : '<span>Cẩm nang kỹ thuật</span>'}
     </div>
     <h3 class="text-[#0F172A] font-extrabold text-sm sm:text-base line-clamp-2 group-hover:text-[#1E2B6B] transition-colors leading-snug">
       ${esc(post.title)}
@@ -444,11 +446,11 @@ export function renderHomeBlogCards(rows: BlogPostRow[]): string {
     </p>
   </div>
   <span class="text-xs font-extrabold text-[#A84B00] group-hover:text-[#1E2B6B] uppercase tracking-wider flex items-center gap-1.5 transition-colors pt-2">
-    <span>Đọc hướng dẫn</span>
+    <span>${pinned ? 'Xem hỗ trợ' : 'Đọc hướng dẫn'}</span>
     ${svg('move-right')}
   </span>
-</a>`,
-    )
+</a>`;
+    })
     .join('\n');
 }
 

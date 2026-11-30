@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bot, CheckCircle2, KeyRound, Plus, ShieldCheck, Sparkles, Trash2, XCircle } from 'lucide-react';
+import { Bot, CheckCircle2, KeyRound, Pin, Plus, ShieldCheck, Sparkles, Trash2, XCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router';
 import { Button } from '../components/Button';
@@ -79,7 +79,14 @@ const POST_COLUMNS: Column<PostListRow>[] = [
     header: 'Bài viết',
     cell: (p) => (
       <div className="min-w-0">
-        <p className="font-medium text-fg line-clamp-2">{p.title}</p>
+        <p className="flex flex-wrap items-center gap-1.5 font-medium text-fg">
+          {Number(p.is_pinned) === 1 && (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-semibold text-primary">
+              <Pin size={11} aria-hidden /> Ghim
+            </span>
+          )}
+          <span className="line-clamp-2">{p.title}</span>
+        </p>
         <p className="mt-0.5 truncate text-xs text-muted">
           /cam-nang/{p.slug}
           {p.quality_notes.includes('CHẶN') && <span className="ml-2 font-medium text-danger">· chưa đạt kiểm tra</span>}

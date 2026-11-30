@@ -23,6 +23,7 @@ export interface BlogPostRow {
   topic_id: number | null;
   word_count: number;
   quality_notes: string;
+  is_pinned?: number;
   published_at: string | null;
   created_at: string;
   updated_at: string;
@@ -52,7 +53,7 @@ export async function getPostBySlug(db: D1Database, slug: string): Promise<BlogP
   return db.prepare('SELECT * FROM blog_posts WHERE slug = ?').bind(slug).first<BlogPostRow>();
 }
 
-/** Bài đã đăng, mới nhất trước. */
+/** Bài đã đăng: bài ghim lên đầu, sau đó mới nhất trước. */
 export async function listPublished(
   db: D1Database,
   limit: number,
@@ -61,7 +62,7 @@ export async function listPublished(
   const [rows, total] = await db.batch([
     db
       .prepare(
-        "SELECT * FROM blog_posts WHERE status = 'published' ORDER BY published_at DESC, id DESC LIMIT ? OFFSET ?",
+        "SELECT * FROM blog_posts WHERE status = 'published' ORDER BY is_pinned DESC, published_at DESC, id DESC LIMIT ? OFFSET ?",
       )
       .bind(limit, offset),
     db.prepare("SELECT COUNT(*) AS n FROM blog_posts WHERE status = 'published'"),
@@ -75,7 +76,7 @@ export async function listPublishedForSitemap(
 ): Promise<{ slug: string; updated_at: string; published_at: string | null }[]> {
   const r = await db
     .prepare(
-      "SELECT slug, updated_at, published_at FROM blog_posts WHERE status = 'published' ORDER BY published_at DESC, id DESC",
+      "SELECT slug, updated_at, published_at FROM blog_posts WHERE status = 'published' ORDER BY is_pinned DESC, published_at DESC, id DESC",
     )
     .all<{ slug: string; updated_at: string; published_at: string | null }>();
   return r.results;

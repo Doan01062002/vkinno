@@ -1008,4 +1008,61 @@ describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
     expect(rwData.data.status).toBe('review');
     expect(rwData.data.quality.blocking).toEqual([]);
   });
+
+  it('ghim bài viết hỗ trợ (is_pinned) luôn đứng đầu ở /cam-nang và trang chủ kể cả khi có bài mới hơn, giữ link nhóm Zalo', async () => {
+    const HOME_SHELL = '<!doctype html><html><body><div id="home-blogshowcase-grid"><!--__VK_HOME_POSTS_START__--><!--__VK_HOME_POSTS_END__--></div></body></html>';
+    const customAssets: Fetcher = {
+      fetch: async (input: Request | string) => {
+        const u = new URL(typeof input === 'string' ? input : input.url);
+        if (u.pathname === '/') return new Response(HOME_SHELL, { headers: { 'Content-Type': 'text/html' } });
+        if (u.pathname.startsWith('/vk-khung/')) return new Response(SHELL, { headers: { 'Content-Type': 'text/html' } });
+        return new Response('404', { status: 404 });
+      },
+    } as unknown as Fetcher;
+
+    const env = await blogEnv({ ASSETS: customAssets });
+    const admin = await createUser(env.DB, 'ADMIN');
+
+    // Tạo và đăng bài ghim hỗ trợ có gắn link nhóm Zalo
+    const pinRes = await api(
+      env,
+      '/blog/posts',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          title: 'Hỗ trợ kỹ thuật & Tham gia nhóm Zalo Tư vấn VKINNO',
+          slug: 'ho-tro-tham-gia-nhom-zalo-tu-van-vkinno',
+          summary: 'Cần tư vấn chọn dung dịch tẩy rửa an toàn cho bề mặt? Tham gia ngay nhóm Zalo hỗ trợ VKINNO.',
+          content_html: '<p>Tham gia <a href="https://zalo.me/g/5ineweadf2x0zh2ogtao">nhóm Zalo Tư vấn VKINNO</a> để được kỹ thuật giải đáp.</p>',
+          is_pinned: true,
+        }),
+      },
+      admin,
+    );
+    expect(pinRes.status).toBe(201);
+    const pinnedId = ((await pinRes.json()) as { data: { id: number } }).data.id;
+    expect((await api(env, `/blog/posts/${pinnedId}/status`, { method: 'POST', body: JSON.stringify({ status: 'published', force: true }) }, admin)).status).toBe(200);
+
+    // Chèn một bài khác có published_at mới hơn trong tương lai
+    await env.DB.prepare(
+      "INSERT INTO blog_posts (slug, title, seo_title, meta_description, summary, content_html, status, origin, word_count, is_pinned, published_at) VALUES ('bai-moi-hon', 'Bài mới hơn không ghim', 'Bài mới hơn', 'Mô tả', 'Tóm tắt', '<p>Nội dung</p>', 'published', 'ai', 1500, 0, '2099-01-01 00:00:00')",
+    ).run();
+
+    const listHtml = await (await get(env, '/cam-nang')).text();
+    const posPinList = listHtml.indexOf('/cam-nang/ho-tro-tham-gia-nhom-zalo-tu-van-vkinno');
+    const posNewList = listHtml.indexOf('/cam-nang/bai-moi-hon');
+    expect(posPinList).toBeGreaterThan(-1);
+    expect(posPinList).toBeLessThan(posNewList);
+    expect(listHtml).toContain('Ghim · Hỗ trợ');
+
+    const homeHtml = await (await get(env, '/')).text();
+    const posPinHome = homeHtml.indexOf('/cam-nang/ho-tro-tham-gia-nhom-zalo-tu-van-vkinno');
+    const posNewHome = homeHtml.indexOf('/cam-nang/bai-moi-hon');
+    expect(posPinHome).toBeGreaterThan(-1);
+    expect(posPinHome).toBeLessThan(posNewHome);
+    expect(homeHtml).toContain('Ghim • Hỗ trợ');
+
+    const detailHtml = await (await get(env, '/cam-nang/ho-tro-tham-gia-nhom-zalo-tu-van-vkinno')).text();
+    expect(detailHtml).toContain('https://zalo.me/g/5ineweadf2x0zh2ogtao');
+  });
 });

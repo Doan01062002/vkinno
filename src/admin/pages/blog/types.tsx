@@ -15,6 +15,7 @@ export interface PostListRow {
   updated_at: string;
   quality_notes: string;
   topic_id: number | null;
+  is_pinned?: number;
 }
 
 export interface Quality {

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowLeft, Bot, CheckCircle2, ExternalLink, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Bot, CheckCircle2, ExternalLink, Pin, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button, buttonClass } from '../components/Button';
@@ -24,6 +24,7 @@ interface FormState {
   image_alt: string;
   primary_keyword: string;
   related_skus: string[];
+  is_pinned: boolean;
 }
 
 function toForm(p: PostDetail): FormState {
@@ -39,6 +40,7 @@ function toForm(p: PostDetail): FormState {
     image_alt: p.image_alt,
     primary_keyword: p.primary_keyword,
     related_skus: parseList<string>(p.related_skus_json),
+    is_pinned: Boolean(p.is_pinned),
   };
 }
 
@@ -193,6 +195,11 @@ export function BlogPostEdit() {
                 <Bot size={12} aria-hidden /> {p.ai_model ?? 'AI'}
               </span>
             )}
+            {Boolean(p.is_pinned) && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+                <Pin size={12} aria-hidden /> Đang ghim
+              </span>
+            )}
           </span>
         }
         description={`Tạo ${formatDate(p.created_at)} · cập nhật ${formatDate(p.updated_at)}${p.published_at ? ` · đăng ${formatDate(p.published_at)}` : ''}`}
@@ -247,6 +254,18 @@ export function BlogPostEdit() {
             <Field label="Sapo (đoạn tóm tắt đầu bài)" htmlFor="bp-sum" hint={<Counter value={form.summary} min={80} max={220} />}>
               <textarea id="bp-sum" rows={2} className={inputClass} value={form.summary} onChange={(e) => set('summary', e.target.value)} maxLength={600} />
             </Field>
+            <label className="flex items-start gap-2.5 pt-1 text-sm">
+              <input
+                type="checkbox"
+                className="mt-1 size-4 shrink-0"
+                checked={form.is_pinned}
+                onChange={(e) => set('is_pinned', e.target.checked)}
+              />
+              <span>
+                <span className="font-medium text-fg">Ghim bài này ở đầu Cẩm nang & Trang chủ</span>
+                <span className="block text-xs text-muted">Luôn giữ ở vị trí đầu tiên kể cả khi AI tự động đăng bài mới.</span>
+              </span>
+            </label>
           </section>
 
           <section className="rounded-xl border border-line bg-surface">

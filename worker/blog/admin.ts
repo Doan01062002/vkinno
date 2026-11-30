@@ -18,7 +18,7 @@ const BLOG = { permission: 'blog' as const };
 const STATUSES = ['draft', 'review', 'published', 'archived'] as const;
 const VALID_SKUS = new Set(products.map((p) => p.sku));
 const LIST_COLS =
-  'id, slug, title, status, origin, word_count, primary_keyword, published_at, created_at, updated_at, quality_notes, topic_id';
+  'id, slug, title, status, origin, word_count, primary_keyword, is_pinned, published_at, created_at, updated_at, quality_notes, topic_id';
 
 const postId = (params: Record<string, string>) => {
   const p = idSchema.safeParse(params.id);
@@ -76,7 +76,7 @@ route(
     const where = "WHERE (?1 IS NULL OR status = ?1) AND (?2 IS NULL OR title LIKE '%' || ?2 || '%' OR primary_keyword LIKE '%' || ?2 || '%')";
     const [items, total, counts] = await env.DB.batch([
       env.DB.prepare(
-        `SELECT ${LIST_COLS} FROM blog_posts ${where} ORDER BY CASE status WHEN 'review' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, COALESCE(published_at, created_at) DESC, id DESC LIMIT ?3 OFFSET ?4`,
+        `SELECT ${LIST_COLS} FROM blog_posts ${where} ORDER BY is_pinned DESC, CASE status WHEN 'review' THEN 0 WHEN 'draft' THEN 1 ELSE 2 END, COALESCE(published_at, created_at) DESC, id DESC LIMIT ?3 OFFSET ?4`,
       ).bind(q.status ?? null, q.q || null, q.page_size, (q.page - 1) * q.page_size),
       env.DB.prepare(`SELECT COUNT(*) AS n FROM blog_posts ${where}`).bind(q.status ?? null, q.q || null),
       env.DB.prepare('SELECT status, COUNT(*) AS n FROM blog_posts GROUP BY status'),
@@ -124,6 +124,10 @@ const postInput = z.object({
   image_alt: z.string().trim().max(200).default(''),
   primary_keyword: z.string().trim().max(120).default(''),
   related_skus: z.array(z.string()).max(6).default([]),
+  is_pinned: z
+    .union([z.boolean(), z.number()])
+    .transform((v) => (v ? 1 : 0))
+    .default(0),
 });
 
 async function assertSlugFree(db: D1Database, slug: string, exceptId?: number) {
@@ -160,10 +164,10 @@ route(
     const v = normalized(postInput.parse({ ...body, slug }), cat.skus);
     const res = await env.DB.prepare(
       `INSERT INTO blog_posts (slug, title, seo_title, meta_description, summary, content_html, faq_json, image_url, image_alt,
-         primary_keyword, related_skus_json, status, origin, word_count)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 'manual', ?)`,
+         primary_keyword, related_skus_json, is_pinned, status, origin, word_count)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', 'manual', ?)`,
     )
-      .bind(v.slug, v.title, v.seo_title, v.meta_description, v.summary, v.content_html, v.faq_json, v.image_url, v.image_alt, v.primary_keyword, v.related_skus_json, v.word_count)
+      .bind(v.slug, v.title, v.seo_title, v.meta_description, v.summary, v.content_html, v.faq_json, v.image_url, v.image_alt, v.primary_keyword, v.related_skus_json, v.is_pinned, v.word_count)
       .run();
     const id = Number(res.meta.last_row_id);
     await auditStmt(env.DB, user.id, 'blog.create', 'blog_posts', id, { slug: v.slug }).run();
@@ -183,11 +187,12 @@ route(
     await env.DB.batch([
       env.DB.prepare(
         `UPDATE blog_posts SET slug = ?, title = ?, seo_title = ?, meta_description = ?, summary = ?, content_html = ?,
-           faq_json = ?, image_url = ?, image_alt = ?, primary_keyword = ?, related_skus_json = ?, word_count = ?,
+           faq_json = ?, image_url = ?, image_alt = ?, primary_keyword = ?, related_skus_json = ?, is_pinned = ?, word_count = ?,
            updated_at = datetime('now') WHERE id = ?`,
-      ).bind(v.slug, v.title, v.seo_title, v.meta_description, v.summary, v.content_html, v.faq_json, v.image_url, v.image_alt, v.primary_keyword, v.related_skus_json, v.word_count, id),
+      ).bind(v.slug, v.title, v.seo_title, v.meta_description, v.summary, v.content_html, v.faq_json, v.image_url, v.image_alt, v.primary_keyword, v.related_skus_json, v.is_pinned, v.word_count, id),
       auditStmt(env.DB, user.id, 'blog.update', 'blog_posts', id, {
         slug_changed: before.slug !== v.slug ? { from: before.slug, to: v.slug } : undefined,
+        pinned_changed: before.is_pinned !== v.is_pinned ? { from: before.is_pinned, to: v.is_pinned } : undefined,
       }),
     ]);
     const row = await loadPost(env.DB, id);
