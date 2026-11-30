@@ -23,6 +23,13 @@ import { useToast } from '../components/Toast';
 import { apiFetch, errorMessage } from '../lib/api';
 import { formatDate, formatNumber, formatVnd } from '../lib/format';
 import { useListQuery } from '../lib/queries';
+import {
+  detectCodeColumn,
+  extractCodesFromRows,
+  parseRawCodesText,
+  pickDefaultSheetIndex,
+  type DetectedColumnOption,
+} from '../lib/voucherImport';
 import { CampaignFormFields, type CampaignFormState, type VoucherCampaignRow } from './Vouchers';
 
 interface VoucherCodeRow {
@@ -37,15 +44,9 @@ interface VoucherCodeRow {
   created_at: string;
 }
 
-function parseRawCodesText(raw: string): string[] {
-  const tokens = raw
-    .split(/[\r\n,;\t]+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (tokens.length > 1 && /^(code|ma|mã|voucher|e-voucher|ma_uu_dai)$/i.test(tokens[0])) {
-    tokens.shift();
-  }
-  return tokens;
+interface ParsedExcelSheet {
+  name: string;
+  rows: unknown[][];
 }
 
 export function VoucherCampaignDetail() {
@@ -67,6 +68,11 @@ export function VoucherCampaignDetail() {
 
   const [importOpen, setImportOpen] = useState(false);
   const [importText, setImportText] = useState('');
+  const [excelSheets, setExcelSheets] = useState<ParsedExcelSheet[] | null>(null);
+  const [excelSheetIdx, setExcelSheetIdx] = useState(0);
+  const [excelColIdx, setExcelColIdx] = useState(0);
+  const [excelHasHeader, setExcelHasHeader] = useState(false);
+  const [excelColumns, setExcelColumns] = useState<DetectedColumnOption[]>([]);
   const [importResult, setImportResult] = useState<{
     imported: number;
     duplicates: number;
@@ -170,23 +176,39 @@ export function VoucherCampaignDetail() {
     onError: (e) => toast.error(errorMessage(e)),
   });
 
+  const applyExcelSelection = (sheets: ParsedExcelSheet[], sheetIdx: number, forcedColIdx?: number) => {
+    const sheet = sheets[sheetIdx];
+    if (!sheet) return;
+    const detected = detectCodeColumn(sheet.rows);
+    const colIdx = forcedColIdx ?? detected.colIndex;
+    const codes = extractCodesFromRows(sheet.rows, colIdx, detected.hasHeader);
+    setExcelSheetIdx(sheetIdx);
+    setExcelColIdx(colIdx);
+    setExcelHasHeader(detected.hasHeader);
+    setExcelColumns(detected.columns);
+    setImportResult(null);
+    setImportText(codes.join('\n'));
+  };
+
   const handleFileUpload = async (file: File) => {
     try {
-      if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls')) {
+      const lower = file.name.toLowerCase();
+      if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
         const XLSX = await import('xlsx');
         const buf = await file.arrayBuffer();
         const wb = XLSX.read(buf, { type: 'array' });
-        const ws = wb.Sheets[wb.SheetNames[0]];
-        const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1 });
-        const codes: string[] = [];
-        rows.forEach((r, idx) => {
-          const cell = Array.isArray(r) ? String(r[0] ?? '').trim() : '';
-          if (!cell) return;
-          if (idx === 0 && /^(code|ma|mã|voucher|e-voucher|ma_uu_dai)$/i.test(cell)) return;
-          codes.push(cell);
-        });
-        setImportText(codes.join('\n'));
+        const sheets: ParsedExcelSheet[] = wb.SheetNames.map((name) => ({
+          name,
+          rows: XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[name], { header: 1 }),
+        }));
+        setExcelSheets(sheets);
+        const hint = `${campQuery.data?.name || ''} ${campQuery.data?.code_prefix || ''}`;
+        const defaultIdx = pickDefaultSheetIndex(wb.SheetNames, hint);
+        applyExcelSelection(sheets, defaultIdx);
       } else {
+        setExcelSheets(null);
+        setExcelColumns([]);
+        setImportResult(null);
         const text = await file.text();
         setImportText(parseRawCodesText(text).join('\n'));
       }
@@ -389,6 +411,8 @@ export function VoucherCampaignDetail() {
               variant="secondary"
               onClick={() => {
                 setImportText('');
+                setExcelSheets(null);
+                setExcelColumns([]);
                 setImportResult(null);
                 setImportOpen(true);
               }}
@@ -493,19 +517,59 @@ export function VoucherCampaignDetail() {
       >
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed border-line p-3">
-            <span className="text-xs text-muted">Chọn file Excel (.xlsx), CSV hoặc TXT (cột đầu tiên chứa mã):</span>
+            <span className="text-xs text-muted">Chọn file Excel (.xlsx), CSV hoặc TXT (tự nhận diện cột Mã):</span>
             <input
               type="file"
               accept=".csv,.txt,.xlsx,.xls"
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (file) void handleFileUpload(file);
+                e.target.value = '';
               }}
               className="text-xs text-fg file:mr-3 file:rounded-lg file:border-0 file:bg-primary file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-primary-fg"
             />
           </div>
 
-          <Field label="Hoặc dán trực tiếp danh sách mã (mỗi mã một dòng hoặc ngăn cách bởi dấu phẩy)">
+          {excelSheets && excelSheets.length > 0 && (
+            <div className="grid gap-3 rounded-lg border border-line bg-subtle p-3 sm:grid-cols-2">
+              {excelSheets.length > 1 && (
+                <Field label="Chọn Sheet trong file Excel">
+                  <select
+                    aria-label="Chọn Sheet trong file Excel"
+                    className={inputClass}
+                    value={excelSheetIdx}
+                    onChange={(e) => applyExcelSelection(excelSheets, Number(e.target.value))}
+                  >
+                    {excelSheets.map((s, idx) => (
+                      <option key={s.name} value={idx}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+              {excelColumns.length > 0 && (
+                <Field label={`Cột chứa mã${excelHasHeader ? ' (tự bỏ dòng tiêu đề)' : ''}`}>
+                  <select
+                    aria-label="Cột chứa mã"
+                    className={inputClass}
+                    value={excelColIdx}
+                    onChange={(e) => applyExcelSelection(excelSheets, excelSheetIdx, Number(e.target.value))}
+                  >
+                    {excelColumns.map((col) => (
+                      <option key={col.index} value={col.index}>
+                        {col.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
+            </div>
+          )}
+
+          <Field
+            label={`Hoặc dán trực tiếp danh sách mã (${importText.trim() ? `${formatNumber(parseRawCodesText(importText).length)} mã đã nhận diện` : 'mỗi mã một dòng hoặc ngăn cách dấu phẩy'})`}
+          >
             <textarea
               rows={8}
               className={`${inputClass} h-auto py-2 font-mono text-xs uppercase`}
