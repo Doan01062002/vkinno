@@ -5,7 +5,7 @@ import { products } from '../../src/data/products';
 import { ApiError, ok, parseBody, parseQuery } from '../lib/http';
 import { auditStmt } from '../admin/audit';
 import { route } from '../admin/router';
-import { MANUAL_RUNS_PER_DAY, buildVisualScenePrompt, cleanScenePrompt, generateAndSaveBlogCover, runBlogGeneration, vnToday } from './generate';
+import { MANUAL_RUNS_PER_DAY, buildVisualScenePrompt, cleanScenePrompt, generateAndSaveBlogCover, rewriteDraftPost, runBlogGeneration, vnToday } from './generate';
 import { countWords, sanitizeArticleHtml, slugify } from './html';
 import { scheduleIndexNow } from './indexnow';
 import { GEMINI_KEY_RE, GEMINI_KEY_SETTING, encryptGeminiKey, getGeminiKey, last4 } from './gemini-key';
@@ -457,6 +457,22 @@ route(
       auditStmt(env.DB, user.id, 'blog.post.generate_image', 'blog_posts', id, { url: saved.url, size: saved.size }),
     ]);
     return ok({ image_url: saved.url, size: saved.size, original_size: saved.originalSize });
+  },
+  BLOG,
+);
+
+route(
+  'POST',
+  '/blog/posts/:id/rewrite',
+  async ({ env, params, user, ctx }) => {
+    const id = postId(params);
+    const result = await rewriteDraftPost(env, id, ctx);
+    const [row, cat] = await Promise.all([loadPost(env.DB, id), activeCatalogSets(env.DB)]);
+    await auditStmt(env.DB, user.id, 'blog.rewrite', 'blog_posts', id, {
+      status: result.status,
+      post_status: result.post_status,
+    }).run();
+    return ok({ ...row, quality: qualityOf(row, cat.slugs), result });
   },
   BLOG,
 );

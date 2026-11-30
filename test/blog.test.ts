@@ -893,4 +893,119 @@ describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
     expect(homeHtml).toContain('/cam-nang/tay-mang-dau-kinh-lai-o-to');
     expect(homeHtml).not.toContain('/cam-nang/cu');
   });
+
+  it('leo thang model Pass 3 khi Pass 2 vẫn thiếu H2, chịu lỗi TimeoutError, và giữ chủ đề pending để ghi đè nháp rejected', async () => {
+    const env = await blogEnv({ GEMINI_API_KEY: 'AIzaEscalateKey1234567890' });
+    await env.DB.prepare("INSERT INTO app_settings (key, value) VALUES ('blog.image_enabled', '0')").run();
+    await env.DB.prepare("INSERT INTO app_settings (key, value) VALUES ('blog.model', 'gemini-3.5-flash-lite') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run();
+
+    // 1. TimeoutError trên model chính ở Pass 1 -> tự rơi sang fallback model;
+    //    Pass 1 & Pass 2 vẫn thiếu H2 từ khoá -> leo thang Pass 3 sang gemini-3.8-flash và đạt chuẩn.
+    const noH2Kw = article({
+      content_html:
+        `<p>Hướng dẫn tẩy màng dầu kính lái ô tô tại nhà an toàn giúp kính sạch trong. Theo dõi ngay.</p>` +
+        `<h2>Nguyên nhân bám bẩn</h2>${'<p>Bạn nên lau kính lái bằng khăn microfiber sạch hàng tuần để tránh lóa đèn ban đêm khi trời mưa.</p>'.repeat(42)}` +
+        `<h2>Quy trình xử lý từng bước</h2>${'<p>Dùng dung dịch tẩy màng dầu kính lái ô tô chuyên dụng đúng liều lượng.</p>'.repeat(12)}` +
+        `<h2>Sản phẩm gợi ý</h2><p>Dùng <a href="/san-pham/${PRODUCT.slug}">VisionX Clean</a> để tẩy màng dầu kính lái ô tô.</p>`,
+    });
+    const called: string[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const m = String(input).match(/\/models\/([^:]+):generateContent/)?.[1] ?? '';
+      called.push(m);
+      if (called.length === 1) {
+        const te = new Error('The operation was aborted due to timeout');
+        te.name = 'TimeoutError';
+        throw te;
+      }
+      if (m === 'gemini-3.5-flash-lite' && called.length <= 3) return geminiOk(noH2Kw);
+      return geminiOk(article());
+    });
+    const rEsc = await runBlogGeneration(env, 'manual');
+    expect(rEsc.status).toBe('ok');
+    expect(called[0]).toBe('gemini-3.5-flash-lite');
+    expect(called).toContain('gemini-3.8-flash');
+
+    // 2. Nếu cả 3 vòng đều rejected -> topic vẫn giữ 'pending' (trỏ về đúng bài nháp);
+    //    Lần chạy sau tự viết lại & ghi đè chính bài nháp đó (không tạo nháp trùng) rồi đánh dấu 'used'.
+    const bad = article({ summary: 'Sản phẩm tốt nhất thị trường cho vòi sen.' });
+    const bossmanSlug = products.find((p) => p.sku === 'VK-BOSSMAN-DESCALER-500ML')?.slug ?? PRODUCT.slug;
+    const paraSen = '<p>Cặn trắng trên đầu vòi sen cần tẩy cặn canxi vòi sen đúng cách để giữ lớp mạ chrome bền đẹp.</p>';
+    const padSen = '<p>Nên tháo rời bát sen, ngâm dung dịch axit hữu cơ pH nhẹ trong 3 đến 5 phút rồi chải nhẹ từng lỗ cao su và xả sạch.</p>';
+    const goodTopic2 = article({
+      title: 'Cách tẩy cặn canxi vòi sen đúng chuẩn tại nhà',
+      seo_title: 'Cách tẩy cặn canxi vòi sen không hại lớp mạ',
+      slug: 'cach-tay-can-canxi-voi-sen-test-rewrite',
+      meta_description: 'Hướng dẫn tẩy cặn canxi vòi sen an toàn cho lớp mạ chrome tại nhà: cách pha, thời gian ủ và xử lý tia nước tắc.',
+      summary: 'Cách tẩy cặn canxi vòi sen đúng chuẩn giúp thông tắc lỗ phun và bảo vệ lớp mạ.',
+      primary_keyword: 'tẩy cặn canxi vòi sen',
+      image_alt: 'Cách tẩy cặn canxi vòi sen mạ chrome',
+      content_html:
+        `${paraSen}<h2>Vì sao cần tẩy cặn canxi vòi sen</h2>${padSen.repeat(15)}` +
+        `<h2>Quy trình tẩy cặn canxi vòi sen từng bước</h2>${padSen.repeat(15)}` +
+        `<h2>Sản phẩm gợi ý</h2><p>Dùng <a href="/san-pham/${bossmanSlug}">Bossman</a> để tẩy cặn canxi vòi sen.</p>${padSen.repeat(15)}`,
+    });
+
+    vi.stubGlobal('fetch', async () => geminiOk(bad));
+    const rFail = await runBlogGeneration(env, 'manual');
+    expect(rFail.status).toBe('rejected');
+    expect(rFail.post_status).toBe('draft');
+    const topicAfterFail = await env.DB.prepare('SELECT status, post_id, attempts FROM blog_topics WHERE id = ?')
+      .bind(rFail.topic_id)
+      .first<{ status: string; post_id: number; attempts: number }>();
+    expect(topicAfterFail).toMatchObject({ status: 'pending', post_id: rFail.post_id, attempts: 1 });
+
+    // Lần chạy sau tự viết lại chính bài nháp rFail.post_id
+    vi.stubGlobal('fetch', async () => geminiOk(goodTopic2));
+    const rRetry = await runBlogGeneration(env, 'manual');
+    expect(rRetry.status).toBe('ok');
+    expect(rRetry.topic_id).toBe(rFail.topic_id);
+    expect(rRetry.post_id).toBe(rFail.post_id);
+    const topicAfterPass = await env.DB.prepare('SELECT status FROM blog_topics WHERE id = ?')
+      .bind(rFail.topic_id)
+      .first<{ status: string }>();
+    expect(topicAfterPass!.status).toBe('used');
+
+    // 3. Admin gọi POST /blog/posts/:id/rewrite sửa ngay một bài nháp bị CHẶN
+    const admin = await createUser(env.DB, 'ADMIN');
+    const draftRes = await api(
+      env,
+      '/blog/posts',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          title: 'Bài nháp tẩy dầu mỡ bếp gas thiếu từ khoá',
+          slug: 'bai-nhap-bep-gas-loi',
+          primary_keyword: 'tẩy dầu mỡ bếp gas',
+          content_html: '<p>Nội dung ngắn bị chặn.</p>',
+        }),
+      },
+      admin,
+    );
+    const draftId = ((await draftRes.json()) as { data: { id: number } }).data.id;
+    const degreaserSlug = products.find((p) => p.sku === 'VK-DEGREASER-500ML')?.slug ?? PRODUCT.slug;
+    const pGas = '<p>Dầu mỡ bám dày trên kiềng bếp cần tẩy dầu mỡ bếp gas đúng quy trình để không xước inox.</p>';
+    const padGas = '<p>Xịt dung dịch tẩy kiềm dịu nhẹ lên bề mặt bếp đã nguội, ủ khoảng 5 phút rồi dùng khăn mềm lau sạch hoàn toàn.</p>';
+    vi.stubGlobal('fetch', async () =>
+      geminiOk(
+        article({
+          title: 'Cách tẩy dầu mỡ bếp gas sạch bóng an toàn tại nhà',
+          seo_title: 'Cách tẩy dầu mỡ bếp gas cho mặt kính và inox',
+          meta_description: 'Hướng dẫn tẩy dầu mỡ bếp gas nhanh chóng tại nhà: xử lý kiềng bếp, mâm chia lửa và mặt kính không trầy xước.',
+          summary: 'Cách tẩy dầu mỡ bếp gas an toàn giúp sạch vết cháy khét lâu ngày trên kiềng và mặt kính.',
+          primary_keyword: 'tẩy dầu mỡ bếp gas',
+          image_alt: 'Cách tẩy dầu mỡ bếp gas inox và kính',
+          content_html:
+            `${pGas}<h2>Khi nào cần tẩy dầu mỡ bếp gas định kỳ</h2>${padGas.repeat(15)}` +
+            `<h2>Quy trình tẩy dầu mỡ bếp gas từng bước</h2>${padGas.repeat(15)}` +
+            `<h2>Sản phẩm gợi ý</h2><p>Dùng <a href="/san-pham/${degreaserSlug}">Tẩy dầu mỡ VKINNO</a> để tẩy dầu mỡ bếp gas.</p>${padGas.repeat(15)}`,
+        }),
+      ),
+    );
+    const rw = await api(env, `/blog/posts/${draftId}/rewrite`, { method: 'POST', body: '{}' }, admin);
+    expect(rw.status).toBe(200);
+    const rwData = (await rw.json()) as { data: { status: string; quality: { blocking: string[] }; result: { status: string } } };
+    expect(rwData.data.result.status).toBe('ok');
+    expect(rwData.data.status).toBe('review');
+    expect(rwData.data.quality.blocking).toEqual([]);
+  });
 });

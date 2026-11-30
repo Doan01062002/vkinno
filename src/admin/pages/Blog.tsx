@@ -120,6 +120,18 @@ function PostsTab() {
 
   return (
     <>
+      {(counts.draft ?? 0) > 0 && status !== 'draft' && (
+        <button
+          type="button"
+          onClick={() => {
+            setStatus('draft');
+            setPage(1);
+          }}
+          className="mb-3 flex w-full items-center gap-2 rounded-xl border border-danger/30 bg-danger/10 px-4 py-3 text-left text-sm font-medium text-danger"
+        >
+          <XCircle size={16} aria-hidden /> {counts.draft} bài nháp / chưa đạt kiểm tra — bấm để xem & cho AI viết lại
+        </button>
+      )}
       {(counts.review ?? 0) > 0 && status !== 'review' && (
         <button
           type="button"

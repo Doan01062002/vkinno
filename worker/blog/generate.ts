@@ -31,6 +31,7 @@ export interface TopicRow {
   related_skus_json: string;
   priority: number;
   status: string;
+  post_id: number | null;
   attempts: number;
 }
 
@@ -102,11 +103,11 @@ Quy tắc bắt buộc (chuẩn SEO & GEO):
      (f) image_alt ảnh bìa, ít nhất 1 ảnh inline_images và ít nhất 1 câu hỏi faq.q.
    - Tần suất xuất hiện nguyên văn cụm TỪ KHOÁ CHÍNH trong toàn bài dài 1.500–2.000 chữ phải đạt 5–8 lần tự nhiên (KHÔNG dưới 4 lần và KHÔNG nhồi nhét quá 12 lần), kết hợp tự nhiên các từ khoá phụ liên quan.
 2. Answer-First (30% đầu trang): 2–3 câu đầu (40–60 chữ) PHẢI định nghĩa/trả lời thẳng câu hỏi tìm kiếm kèm nguyên văn TỪ KHOÁ CHÍNH. Ngay sau đoạn mở đầu, BẮT BUỘC đặt 1 khối <blockquote> tóm tắt nhanh: tỷ lệ pha, thời gian ủ (2–5 phút), dụng cụ cần chuẩn bị và bề mặt an toàn/cấm dùng — viết ngắn gọn, dễ trích dẫn nguyên khối.
-3. Độ sâu bắt buộc 1.500–2.000 chữ (KHÔNG viết sơ sài dưới 1.400 chữ). Gồm 5–7 thẻ <h2> rõ ràng (nên có tiêu đề dạng câu hỏi tự nhiên khớp truy vấn người dùng), mỗi <h2> dài 220–320 chữ và mở đầu bằng 1 câu chốt Answer-First:
-   - H2 #1: Dấu hiệu nhận biết, nguyên nhân kỹ thuật & hậu quả nếu để lâu (lồng ghép từ khoá chính tự nhiên).
+3. Độ sâu bắt buộc 1.500–2.000 chữ (KHÔNG viết sơ sài dưới 1.400 chữ). Gồm 5–7 thẻ <h2> rõ ràng dạng câu hỏi/hướng dẫn tự nhiên; KHÔNG sao chép tiêu đề mục chung chung mà bỏ rơi từ khoá — ÍT NHẤT 2 thẻ <h2> PHẢI chứa nguyên văn TỪ KHOÁ CHÍNH, mỗi <h2> dài 220–320 chữ và mở đầu bằng 1 câu chốt Answer-First:
+   - H2 #1 (dấu hiệu & nguyên nhân — lồng nguyên văn TỪ KHOÁ CHÍNH vào tiêu đề nếu tự nhiên).
    - H2 #2: BẮT BUỘC có 1 bảng so sánh (<table> có <thead>/<tbody>) đối chiếu phương pháp dân gian tại nhà (giấm, chanh, baking soda, kem đánh răng, nước rửa chén...) với dung dịch chuyên dụng về hiệu quả gốc bẩn, độ an toàn vật liệu/gioăng/lớp phủ và thời gian xử lý.
    - H2 #3: Chuẩn bị dụng cụ & điều kiện thi công (nhiệt độ bề mặt, kiểm tra góc khuất, găng tay).
-   - H2 #4: Quy trình thực hiện chuẩn từng bước dạng danh sách <ol> đánh số (tiêu đề H2 chứa từ khoá chính; nêu rõ định lượng, kích thước khoang xử lý 40×40cm, thời gian chờ ngấm 2–5 phút, cách xả sạch & lau khô).
+   - H2 #4: Quy trình thực hiện chuẩn từng bước dạng danh sách <ol> đánh số (tiêu đề H2 BẮT BUỘC chứa nguyên văn TỪ KHOÁ CHÍNH; nêu rõ định lượng, kích thước khoang xử lý 40×40cm, thời gian chờ ngấm 2–5 phút, cách xả sạch & lau khô).
    - H2 #5: Sai lầm thường gặp & danh mục bề mặt TUYỆT ĐỐI KHÔNG DÙNG (lấy đúng từ DỮ KIỆN SẢN PHẨM).
    - H2 #6: Tần suất bảo dưỡng định kỳ & khi nào nên dùng sản phẩm VKINNO chuyên dụng + kết luận 2–3 câu.
 4. Nêu trung thực cả mẹo tự làm kèm giới hạn/rủi ro cụ thể (ví dụ hạt mài gây xước dăm, giấm không nhũ hóa được dầu gốc khói xe...).
@@ -359,6 +360,330 @@ function insertInlineFigures(
   return out;
 }
 
+const GEMINI_JSON_TIMEOUT_MS = 120_000;
+const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'] as const;
+
+interface DraftState {
+  article: Article;
+  title: string;
+  seoTitle: string;
+  metaDesc: string;
+  summary: string;
+  content: string;
+  faq: Article['faq'];
+  report: ReturnType<typeof checkQuality>;
+}
+
+function isRetryableGeminiError(err: unknown): boolean {
+  if (err instanceof GeminiError && [404, 429, 502, 503, 504].includes(err.status)) return true;
+  if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) return true;
+  if (err instanceof Error && /timeout|timed out|aborted|fetch failed/i.test(err.message)) return true;
+  return false;
+}
+
+function addUsage(
+  acc: { prompt: number; output: number; thoughts: number } | undefined,
+  next: { prompt: number; output: number; thoughts: number } | undefined,
+) {
+  if (!next) return acc;
+  return {
+    prompt: (acc?.prompt ?? 0) + next.prompt,
+    output: (acc?.output ?? 0) + next.output,
+    thoughts: (acc?.thoughts ?? 0) + next.thoughts,
+  };
+}
+
+function normalizeDraft(
+  a: Article,
+  primaryKw: string,
+  existingTitles: readonly string[],
+  liveSlugSet: ReadonlySet<string>,
+): DraftState {
+  const title = stripInvisibleChars(a.title);
+  const seoTitle = stripInvisibleChars(a.seo_title);
+  const metaDesc = stripInvisibleChars(a.meta_description);
+  const summary = stripInvisibleChars(a.summary);
+  const content = dedupeDuplicateProductLinks(stripInvisibleChars(unwrapExternalLinks(sanitizeArticleHtml(a.content_html))));
+  const faq = a.faq.slice(0, 6);
+  const report = checkQuality(
+    {
+      ...a,
+      title,
+      seo_title: seoTitle,
+      meta_description: metaDesc,
+      summary,
+      content_html: content,
+      primary_keyword: primaryKw,
+      image_alt: a.image_alt,
+      faq,
+    },
+    [...existingTitles],
+    liveSlugSet,
+  );
+  return { article: a, title, seoTitle, metaDesc, summary, content, faq, report };
+}
+
+function isBetterDraft(next: DraftState, cur: DraftState): boolean {
+  if (next.report.blocking.length < cur.report.blocking.length) return true;
+  if (next.report.blocking.length > cur.report.blocking.length) return false;
+  return next.report.warnings.length < cur.report.warnings.length || next.report.wordCount >= cur.report.wordCount;
+}
+
+function buildRevisePrompt(state: DraftState, primaryKw: string, escalated = false): string {
+  const h2List = [...state.content.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/gi)]
+    .map((m, idx) => `  ${idx + 1}. <h2>${m[1].replace(/<[^>]+>/g, '').trim()}</h2>`)
+    .join('\n');
+  const fixChecklist = [
+    ...state.report.blocking.map((b) => `- LỖI CHẶN BẮT BUỘC SỬA: ${b}`),
+    ...state.report.warnings.map((w) => `- CẢNH BÁO SEO/GEO: ${w}`),
+  ].join('\n');
+  return [
+    escalated
+      ? `BẢN NHÁP TRƯỚC VẪN BỊ CHẶN — BẮT BUỘC SỬA TRIỆT ĐỂ MỌI LỖI ĐỂ ĐẠT CHUẨN XUẤT BẢN (1.550–1.900 chữ):`
+      : `Hãy biên tập và nâng cấp bản nháp JSON sau đây để khắc phục TRIỆT ĐỂ mọi lỗi bên dưới và đạt chiều sâu 1.550–1.900 chữ:`,
+    `TỪ KHOÁ CHÍNH PHẢI BÁM SÁT NGUYÊN VĂN (GIỮ ĐÚNG TỪNG CHỮ): "${primaryKw}"`,
+    fixChecklist || '- Nâng cấp chiều sâu nội dung lên 1.550–1.900 chữ và tối ưu SEO/GEO tự nhiên.',
+    h2List ? `CÁC THẺ <h2> HIỆN TẠI TRONG BÀI:\n${h2List}` : '',
+    '',
+    'Yêu cầu bắt buộc khi sửa:',
+    `- BẮT BUỘC sửa ít nhất 2 thẻ <h2> ở trên để chứa NGUYÊN VĂN cụm "${primaryKw}" (ví dụ đổi tiêu đề quy trình thành "<h2>Quy trình ${primaryKw} đúng chuẩn từng bước</h2>" và mục nguyên nhân/lựa chọn thành "<h2>Khi nào cần ${primaryKw} chuyên sâu</h2>").`,
+    `- BẮT BUỘC đặt nguyên văn "${primaryKw}" trong: title, seo_title (≤ 60 ký tự), meta_description, câu đầu tiên của content_html, image_alt và 5–8 lần tự nhiên khắp bài viết.`,
+    `- Nếu bị báo từ cấm (như "vĩnh viễn", "100%", "tốt nhất"...), hãy thay thế bằng diễn đạt chuẩn kỹ thuật ("hư hỏng khó phục hồi", "làm sạch tối ưu") ở MỌI nơi (tiêu đề, tóm tắt, nội dung, FAQ).`,
+    `- Đảm bảo tổng độ dài content_html đạt 1.550–1.900 chữ bằng cách đào sâu nguyên lý, bảng so sánh, checklist kiểm tra, ví dụ thực tế từng bề mặt và lưu ý an toàn.`,
+    `- Mỗi URL /san-pham/... chỉ gắn link tối đa 1 lần trong bài; giữ nguyên cấu trúc JSON chuẩn (không trả markdown), giữ image_prompt / inline_images / related_skus.`,
+    '',
+    'BẢN NHÁP HIỆN TẠI (JSON):',
+    JSON.stringify({
+      title: state.title,
+      seo_title: state.seoTitle,
+      slug: state.article.slug,
+      meta_description: state.metaDesc,
+      summary: state.summary,
+      primary_keyword: primaryKw,
+      secondary_keywords: state.article.secondary_keywords,
+      content_html: state.content,
+      faq: state.faq,
+      image_alt: state.article.image_alt,
+      image_prompt: state.article.image_prompt,
+      inline_images: state.article.inline_images,
+      related_skus: state.article.related_skus,
+    }),
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+async function generateArticleCandidates(opts: {
+  apiKey: string;
+  preferredModel: string;
+  system: string;
+  prompt: string;
+}): Promise<{ article: Article; usage?: { prompt: number; output: number; thoughts: number }; modelUsed: string }> {
+  const candidates = [...new Set([opts.preferredModel, ...FALLBACK_MODELS])];
+  let lastErr: unknown;
+  let modelUsed = opts.preferredModel;
+  for (const candidate of candidates) {
+    try {
+      modelUsed = candidate;
+      const res = await generateJson({
+        apiKey: opts.apiKey,
+        model: candidate,
+        system: opts.system,
+        prompt: opts.prompt,
+        timeoutMs: GEMINI_JSON_TIMEOUT_MS,
+      });
+      const parsed = articleSchema.safeParse(extractJson(res.text));
+      if (!parsed.success) {
+        throw new Error(`JSON sai cấu trúc: ${parsed.error.issues.slice(0, 3).map((i) => i.path.join('.')).join(', ')}`);
+      }
+      return { article: parsed.data, usage: res.usage, modelUsed: res.modelVersion || candidate };
+    } catch (err) {
+      lastErr = err;
+      if (!isRetryableGeminiError(err)) throw err;
+      console.warn(`[blog] Model ${candidate} lỗi tạm thời (${err instanceof GeminiError ? err.status : err instanceof Error ? err.message : err}), thử model dự phòng...`);
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error('Không gọi được Gemini');
+}
+
+async function runSingleRevision(opts: {
+  apiKey: string;
+  model: string;
+  system: string;
+  state: DraftState;
+  primaryKw: string;
+  existingTitles: readonly string[];
+  liveSlugSet: ReadonlySet<string>;
+  escalated: boolean;
+}): Promise<{ next: DraftState; usage?: { prompt: number; output: number; thoughts: number } } | null> {
+  const res = await generateJson({
+    apiKey: opts.apiKey,
+    model: opts.model,
+    system: opts.system,
+    prompt: buildRevisePrompt(opts.state, opts.primaryKw, opts.escalated),
+    timeoutMs: GEMINI_JSON_TIMEOUT_MS,
+  });
+  const parsed = articleSchema.safeParse(extractJson(res.text));
+  if (!parsed.success) return { next: opts.state, usage: res.usage };
+  return {
+    next: normalizeDraft(parsed.data, opts.primaryKw, opts.existingTitles, opts.liveSlugSet),
+    usage: res.usage,
+  };
+}
+
+async function selfHealDraft(opts: {
+  apiKey: string;
+  preferredModel: string;
+  modelUsed: string;
+  system: string;
+  initial: DraftState;
+  primaryKw: string;
+  existingTitles: readonly string[];
+  liveSlugSet: ReadonlySet<string>;
+  forceRun?: boolean;
+}): Promise<{
+  state: DraftState;
+  modelUsed: string;
+  usage?: { prompt: number; output: number; thoughts: number };
+}> {
+  let state = opts.initial;
+  let activeModel = opts.modelUsed;
+  let usage: { prompt: number; output: number; thoughts: number } | undefined;
+
+  const needsKeywordPolish = state.report.warnings.some(
+    (w) => w.includes('từ khoá') || w.includes('lặp lại') || w.includes('Alt ảnh'),
+  );
+  if (opts.forceRun || state.report.blocking.length > 0 || state.report.wordCount < 1350 || needsKeywordPolish) {
+    try {
+      const r2 = await runSingleRevision({
+        apiKey: opts.apiKey,
+        model: activeModel,
+        system: opts.system,
+        state,
+        primaryKw: opts.primaryKw,
+        existingTitles: opts.existingTitles,
+        liveSlugSet: opts.liveSlugSet,
+        escalated: false,
+      });
+      if (r2) {
+        usage = addUsage(usage, r2.usage);
+        if (isBetterDraft(r2.next, state)) state = r2.next;
+      }
+    } catch (e) {
+      console.warn('[blog] Tự biên tập vòng 2 thất bại, tiếp tục kiểm tra dự phòng:', e instanceof Error ? e.message : e);
+    }
+  }
+
+  // Nếu vẫn còn lỗi chặn sau vòng 2: leo thang sang model thay thế để sửa dứt điểm trước khi bỏ cuộc.
+  if (state.report.blocking.length > 0) {
+    const escalationModels = [...new Set([...FALLBACK_MODELS, opts.preferredModel])].filter((m) => m !== activeModel);
+    const targetModel = escalationModels[0] ?? activeModel;
+    try {
+      const r3 = await runSingleRevision({
+        apiKey: opts.apiKey,
+        model: targetModel,
+        system: opts.system,
+        state,
+        primaryKw: opts.primaryKw,
+        existingTitles: opts.existingTitles,
+        liveSlugSet: opts.liveSlugSet,
+        escalated: true,
+      });
+      if (r3) {
+        usage = addUsage(usage, r3.usage);
+        if (isBetterDraft(r3.next, state)) {
+          state = r3.next;
+          activeModel = targetModel;
+        }
+      }
+    } catch (e) {
+      console.warn('[blog] Leo thang vòng 3 thất bại:', e instanceof Error ? e.message : e);
+    }
+  }
+
+  return { state, modelUsed: activeModel, usage };
+}
+
+async function generateMediaForDraft(opts: {
+  env: Env;
+  apiKey: string;
+  settings: Awaited<ReturnType<typeof readBlogSettings>>;
+  state: DraftState;
+  primaryKw: string;
+  skus: string[];
+  existingImageUrl?: string;
+}): Promise<{ imageUrl: string; finalContent: string }> {
+  let imageUrl = opts.existingImageUrl ?? '';
+  let finalContent = opts.state.content;
+  if (!opts.settings.imageEnabled || !opts.env.FILES) {
+    return { imageUrl, finalContent };
+  }
+  const hasAiCover = imageUrl.startsWith('/files/products/blog-');
+  const fallbackSubject = `${opts.primaryKw} ${opts.state.title}`;
+  if (!hasAiCover) {
+    const baseImgPrompt = opts.state.article.image_prompt || buildVisualScenePrompt(fallbackSubject, opts.skus);
+    const fullImgPrompt = cleanScenePrompt(baseImgPrompt, opts.settings.imageStyle, fallbackSubject);
+    try {
+      const saved = await generateAndSaveBlogCover({
+        env: opts.env,
+        apiKey: opts.apiKey,
+        model: opts.settings.imageModel,
+        prompt: fullImgPrompt,
+      });
+      if (saved) imageUrl = saved.url;
+    } catch (e) {
+      console.error('[blog] Tạo ảnh bìa AI thất bại, dùng ảnh sản phẩm mặc định:', e);
+    }
+  }
+
+  // Nếu nội dung chưa có ảnh minh hoạ chèn giữa bài thì sinh tối đa 2 ảnh 16:9
+  if (!/<figure><img\s+src="\/files\/products\/blog-/.test(finalContent)) {
+    const inlineSpecs = opts.state.article.inline_images?.length
+      ? opts.state.article.inline_images.slice(0, 2)
+      : [
+          {
+            after_h2: 1,
+            alt: `Hiện tượng thực tế cần xử lý ${opts.primaryKw}`,
+            caption: `Dấu hiệu bề mặt cần xử lý ${opts.primaryKw} trước khi vệ sinh`,
+            prompt:
+              'Wide 16:9 photorealistic closeup editorial photograph showing dull water spots and cloudy mineral buildup on household fixture before cleaning, natural daylight, no bottles, no text, no watermarks.',
+          },
+          {
+            after_h2: 4,
+            alt: `Bề mặt sáng sạch sau khi xử lý ${opts.primaryKw}`,
+            caption: `Bề mặt sáng sạch và bảo vệ lớp mạ sau khi vệ sinh đúng quy trình`,
+            prompt:
+              'Wide 16:9 photorealistic editorial photograph of a sparkling clean surface with folded microfiber towel in soft natural daylight, balanced composition, no bottles, no text.',
+          },
+        ];
+    const inserts: { afterH2: number; figureHtml: string }[] = [];
+    for (let i = 0; i < inlineSpecs.length; i++) {
+      const spec = inlineSpecs[i];
+      const prompt = cleanScenePrompt(spec.prompt, opts.settings.imageStyle, fallbackSubject);
+      try {
+        const savedInline = await generateAndSaveBlogCover({
+          env: opts.env,
+          apiKey: opts.apiKey,
+          model: opts.settings.imageModel,
+          prompt,
+        });
+        if (savedInline) {
+          inserts.push({
+            afterH2: spec.after_h2,
+            figureHtml: `<figure><img src="${esc(savedInline.url)}" alt="${esc(spec.alt)}" width="1280" height="720" loading="lazy" /><figcaption>${esc(spec.caption)}</figcaption></figure>`,
+          });
+        }
+      } catch (e) {
+        console.error(`[blog] Tạo ảnh minh hoạ #${i + 1} thất bại:`, e);
+      }
+    }
+    if (inserts.length) {
+      finalContent = insertInlineFigures(finalContent, inserts);
+    }
+  }
+  return { imageUrl, finalContent };
+}
+
 /** Chạy một lần viết bài. Không ném lỗi với cron; với manual ném ApiError khi vượt hạn mức/thiếu cấu hình. */
 export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual', ctx?: ExecutionContext): Promise<RunResult> {
   const db = env.DB;
@@ -401,6 +726,13 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual', ct
     return r;
   }
 
+  const existingDraft = topic.post_id
+    ? await db
+        .prepare("SELECT id, slug, image_url FROM blog_posts WHERE id = ? AND status = 'draft' AND origin = 'ai'")
+        .bind(topic.post_id)
+        .first<{ id: number; slug: string; image_url: string }>()
+    : null;
+
   const [existingRows, liveCatalog] = await Promise.all([
     db
       .prepare("SELECT title, slug FROM blog_posts WHERE status IN ('published', 'review') ORDER BY id DESC LIMIT 200")
@@ -408,6 +740,7 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual', ct
     loadResolvedCatalog(db),
   ]);
   const existing = existingRows.results;
+  const existingTitles = existing.map((p) => p.title);
   const activeCatalog = liveCatalog.products.filter((p) => p.is_active === 1);
   const catalogForFacts = activeCatalog.length > 0 ? activeCatalog : liveCatalog.products;
   const liveSlugSet = new Set(catalogForFacts.map((p) => p.slug));
@@ -418,36 +751,18 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual', ct
     : SYSTEM_PROMPT;
 
   let usage: { prompt: number; output: number; thoughts: number } | undefined;
-  let article: Article;
+  let initialArticle: Article;
   let modelUsed = model;
   try {
-    const candidates = [...new Set([model, 'gemini-3.5-flash-lite', 'gemini-3.8-flash'])];
-    let res: Awaited<ReturnType<typeof generateJson>> | undefined;
-    let lastErr: unknown;
-    for (const candidate of candidates) {
-      try {
-        modelUsed = candidate;
-        res = await generateJson({
-          apiKey: gemini.key,
-          model: candidate,
-          system: systemPrompt,
-          prompt: buildPrompt(topic, existing, catalogForFacts),
-          timeoutMs: 60_000,
-        });
-        break;
-      } catch (err) {
-        lastErr = err;
-        const retryable = err instanceof GeminiError && [404, 429, 502, 503, 504].includes(err.status);
-        if (!retryable) throw err;
-        console.warn(`[blog] Model ${candidate} lỗi tạm thời (${err.status}), thử model dự phòng...`);
-      }
-    }
-    if (!res) throw lastErr instanceof Error ? lastErr : new Error('Không gọi được Gemini');
-    usage = res.usage;
-    modelUsed = res.modelVersion || modelUsed;
-    const parsed = articleSchema.safeParse(extractJson(res.text));
-    if (!parsed.success) throw new Error(`JSON sai cấu trúc: ${parsed.error.issues.slice(0, 3).map((i) => i.path.join('.')).join(', ')}`);
-    article = parsed.data;
+    const gen1 = await generateArticleCandidates({
+      apiKey: gemini.key,
+      preferredModel: model,
+      system: systemPrompt,
+      prompt: buildPrompt(topic, existing, catalogForFacts),
+    });
+    initialArticle = gen1.article;
+    modelUsed = gen1.modelUsed;
+    usage = addUsage(usage, gen1.usage);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     const attempts = topic.attempts + 1;
@@ -461,234 +776,128 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual', ct
     return r;
   }
 
-  let title = stripInvisibleChars(article.title);
-  let seoTitle = stripInvisibleChars(article.seo_title);
-  let metaDesc = stripInvisibleChars(article.meta_description);
-  let summary = stripInvisibleChars(article.summary);
-  let content = dedupeDuplicateProductLinks(stripInvisibleChars(unwrapExternalLinks(sanitizeArticleHtml(article.content_html))));
-  let faq = article.faq.slice(0, 6);
   // Khoá cứng từ khoá chính theo đúng topic được giao, không để AI tự đổi sang cụm khác
-  const primaryKw = topic.primary_keyword.trim() || article.primary_keyword.trim();
-  let report = checkQuality(
-    {
-      ...article,
-      title,
-      seo_title: seoTitle,
-      meta_description: metaDesc,
-      summary,
-      content_html: content,
-      primary_keyword: primaryKw,
-      image_alt: article.image_alt,
-      faq,
-    },
-    existing.map((p) => p.title),
+  const primaryKw = topic.primary_keyword.trim() || initialArticle.primary_keyword.trim();
+  const initialState = normalizeDraft(initialArticle, primaryKw, existingTitles, liveSlugSet);
+  const healed = await selfHealDraft({
+    apiKey: gemini.key,
+    preferredModel: model,
+    modelUsed,
+    system: systemPrompt,
+    initial: initialState,
+    primaryKw,
+    existingTitles,
     liveSlugSet,
-  );
+  });
+  usage = addUsage(usage, healed.usage);
+  modelUsed = healed.modelUsed;
+  const { article, title, seoTitle, metaDesc, summary, faq, report } = healed.state;
 
-  // Vòng tự rà soát (Self-Healing Pass 2): sửa triệt để lỗi chặn, từ khoá loãng/lệch hoặc độ dài chưa đạt chuẩn.
-  const needsKeywordPolish = report.warnings.some(
-    (w) => w.includes('từ khoá') || w.includes('lặp lại') || w.includes('Alt ảnh'),
-  );
-  if (report.blocking.length > 0 || report.wordCount < 1350 || needsKeywordPolish) {
-    try {
-      const fixChecklist = [
-        ...report.blocking.map((b) => `- LỖI CHẶN BẮT BUỘC SỬA: ${b}`),
-        ...report.warnings.map((w) => `- CẢNH BÁO SEO/GEO: ${w}`),
-      ].join('\n');
-      const revisePrompt = [
-        `Hãy biên tập và nâng cấp bản nháp JSON sau đây để khắc phục TRIỆT ĐỂ mọi lỗi bên dưới và đạt chiều sâu 1.550–1.900 chữ:`,
-        `TỪ KHOÁ CHÍNH PHẢI BÁM SÁT NGUYÊN VĂN (GIỮ ĐÚNG TỪNG CHỮ): "${primaryKw}"`,
-        fixChecklist,
-        '',
-        'Yêu cầu bổ sung:',
-        `- BẮT BUỘC đặt nguyên văn "${primaryKw}" trong: title, seo_title (≤ 60 ký tự), meta_description, câu đầu tiên của content_html, ít nhất 2 thẻ <h2>, image_alt và 5–8 lần tự nhiên khắp bài viết.`,
-        `- Nếu bị báo từ cấm (như "vĩnh viễn", "100%", "tốt nhất"...), hãy thay thế bằng diễn đạt chuẩn kỹ thuật ("khó phục hồi", "làm sạch tối ưu") ở MỌI nơi (tiêu đề, tóm tắt, nội dung, FAQ).`,
-        `- Đảm bảo tổng độ dài content_html đạt 1.550–1.900 chữ bằng cách đào sâu giải thích nguyên lý, ví dụ thực tế từng bề mặt, checklist kiểm tra, mẹo xử lý và lời khuyên bảo dưỡng.`,
-        `- Mỗi URL /san-pham/... chỉ gắn link tối đa 1 lần trong bài; giữ nguyên cấu trúc JSON chuẩn (không trả markdown), giữ image_prompt / inline_images / related_skus.`,
-        '',
-        'BẢN NHÁP HIỆN TẠI (JSON):',
-        JSON.stringify({
-          title,
-          seo_title: seoTitle,
-          slug: article.slug,
-          meta_description: metaDesc,
-          summary,
-          primary_keyword: primaryKw,
-          secondary_keywords: article.secondary_keywords,
-          content_html: content,
-          faq,
-          image_alt: article.image_alt,
-          image_prompt: article.image_prompt,
-          inline_images: article.inline_images,
-          related_skus: article.related_skus,
-        }),
-      ].join('\n');
-      const polishedRes = await generateJson({
-        apiKey: gemini.key,
-        model: modelUsed,
-        system: systemPrompt,
-        prompt: revisePrompt,
-        timeoutMs: 60_000,
-      });
-      if (polishedRes.usage) {
-        usage = {
-          prompt: (usage?.prompt ?? 0) + polishedRes.usage.prompt,
-          output: (usage?.output ?? 0) + polishedRes.usage.output,
-          thoughts: (usage?.thoughts ?? 0) + polishedRes.usage.thoughts,
-        };
-      }
-      const parsed2 = articleSchema.safeParse(extractJson(polishedRes.text));
-      if (parsed2.success) {
-        const a2 = parsed2.data;
-        const t2 = stripInvisibleChars(a2.title);
-        const s2 = stripInvisibleChars(a2.seo_title);
-        const m2 = stripInvisibleChars(a2.meta_description);
-        const sum2 = stripInvisibleChars(a2.summary);
-        const c2 = dedupeDuplicateProductLinks(stripInvisibleChars(unwrapExternalLinks(sanitizeArticleHtml(a2.content_html))));
-        const f2 = a2.faq.slice(0, 6);
-        const rep2 = checkQuality(
-          {
-            ...a2,
-            title: t2,
-            seo_title: s2,
-            meta_description: m2,
-            summary: sum2,
-            content_html: c2,
-            primary_keyword: primaryKw,
-            image_alt: a2.image_alt,
-            faq: f2,
-          },
-          existing.map((p) => p.title),
-          liveSlugSet,
-        );
-        // Chấp nhận bản chỉnh sửa nếu giảm lỗi chặn hoặc giữ nguyên lỗi chặn nhưng giảm cảnh báo / tăng độ sâu
-        if (
-          rep2.blocking.length < report.blocking.length ||
-          (rep2.blocking.length <= report.blocking.length &&
-            (rep2.warnings.length < report.warnings.length || rep2.wordCount >= report.wordCount))
-        ) {
-          article = a2;
-          title = t2;
-          seoTitle = s2;
-          metaDesc = m2;
-          summary = sum2;
-          content = c2;
-          faq = f2;
-          report = rep2;
-        }
-      }
-    } catch (e) {
-      console.warn('[blog] Tự biên tập vòng 2 thất bại, giữ bản nháp vòng 1:', e instanceof Error ? e.message : e);
-    }
-  }
   const topicSkus = parseJsonArray<string>(topic.related_skus_json);
-  const linkedSkus = [...content.matchAll(/href="\/san-pham\/([^"#?]+)"/g)]
+  const linkedSkus = [...healed.state.content.matchAll(/href="\/san-pham\/([^"#?]+)"/g)]
     .map((m) => catalogForFacts.find((p) => p.slug === m[1])?.sku)
     .filter((s): s is string => Boolean(s));
   const skus = [...new Set([...article.related_skus, ...topicSkus, ...linkedSkus])]
     .filter((s) => liveSkuSet.has(s))
     .slice(0, 3);
   const cover = catalogForFacts.find((p) => p.sku === skus[0]) ?? catalogForFacts[0] ?? products[0];
-  let imageUrl = cover.image_url;
-  let finalContent = content;
-  if (settings.imageEnabled && env.FILES) {
-    const fallbackSubject = `${primaryKw} ${title}`;
-    const baseImgPrompt = article.image_prompt || buildVisualScenePrompt(fallbackSubject, skus);
-    const fullImgPrompt = cleanScenePrompt(baseImgPrompt, settings.imageStyle, fallbackSubject);
-    try {
-      const saved = await generateAndSaveBlogCover({
-        env,
-        apiKey: gemini.key,
-        model: settings.imageModel,
-        prompt: fullImgPrompt,
-      });
-      if (saved) imageUrl = saved.url;
-    } catch (e) {
-      console.error('[blog] Tạo ảnh bìa AI thất bại, dùng ảnh sản phẩm mặc định:', e);
-    }
+  const initialCover = existingDraft?.image_url.startsWith('/files/products/blog-') ? existingDraft.image_url : cover.image_url;
+  const { imageUrl, finalContent } = await generateMediaForDraft({
+    env,
+    apiKey: gemini.key,
+    settings,
+    state: healed.state,
+    primaryKw,
+    skus,
+    existingImageUrl: initialCover,
+  });
 
-    // Sinh thêm tối đa 2 ảnh minh hoạ đặt xen kẽ trong bài (ảnh tình huống trước xử lý + ảnh thao tác/bề mặt sạch)
-    const inlineSpecs = article.inline_images?.length
-      ? article.inline_images.slice(0, 2)
-      : [
-          {
-            after_h2: 1,
-            alt: `Hiện tượng thực tế cần xử lý ${primaryKw}`,
-            caption: `Dấu hiệu bề mặt cần xử lý ${primaryKw} trước khi vệ sinh`,
-            prompt:
-              'Wide 16:9 photorealistic closeup editorial photograph showing dull water spots and cloudy mineral buildup on household fixture before cleaning, natural daylight, no bottles, no text, no watermarks.',
-          },
-          {
-            after_h2: 4,
-            alt: `Bề mặt sáng sạch sau khi xử lý ${primaryKw}`,
-            caption: `Bề mặt sáng sạch và bảo vệ lớp mạ sau khi vệ sinh đúng quy trình`,
-            prompt:
-              'Wide 16:9 photorealistic editorial photograph of a sparkling clean surface with folded microfiber towel in soft natural daylight, balanced composition, no bottles, no text.',
-          },
-        ];
-    const inserts: { afterH2: number; figureHtml: string }[] = [];
-    for (let i = 0; i < inlineSpecs.length; i++) {
-      const spec = inlineSpecs[i];
-      const prompt = cleanScenePrompt(spec.prompt, settings.imageStyle, fallbackSubject);
-      try {
-        const savedInline = await generateAndSaveBlogCover({
-          env,
-          apiKey: gemini.key,
-          model: settings.imageModel,
-          prompt,
-        });
-        if (savedInline) {
-          inserts.push({
-            afterH2: spec.after_h2,
-            figureHtml: `<figure><img src="${esc(savedInline.url)}" alt="${esc(spec.alt)}" width="1280" height="720" loading="lazy" /><figcaption>${esc(spec.caption)}</figcaption></figure>`,
-          });
-        }
-      } catch (e) {
-        console.error(`[blog] Tạo ảnh minh hoạ #${i + 1} thất bại:`, e);
-      }
-    }
-    if (inserts.length) {
-      finalContent = insertInlineFigures(content, inserts);
-    }
-  }
   const finalWordCount = countWords(finalContent);
   const passed = report.blocking.length === 0;
   const status = !passed ? 'draft' : settings.autoPublish ? 'published' : 'review';
-  const slug = await uniqueSlug(db, pickSafeSlug(article.slug, title, primaryKw));
   const notes = [...report.blocking.map((b) => `CHẶN: ${b}`), ...report.warnings.map((w) => `Lưu ý: ${w}`)].join('\n');
 
-  const ins = await db
-    .prepare(
-      `INSERT INTO blog_posts (slug, title, seo_title, meta_description, summary, content_html, faq_json, image_url, image_alt,
-         primary_keyword, secondary_keywords_json, related_skus_json, sources_json, status, origin, ai_model, topic_id,
-         word_count, quality_notes, published_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, 'ai', ?, ?, ?, ?, ${status === 'published' ? "datetime('now')" : 'NULL'})`,
-    )
-    .bind(
-      slug,
-      title,
-      seoTitle,
-      metaDesc,
-      summary,
-      finalContent,
-      JSON.stringify(faq),
-      imageUrl,
-      article.image_alt || title,
-      primaryKw,
-      JSON.stringify(article.secondary_keywords),
-      JSON.stringify(skus),
-      status,
-      modelUsed,
-      topic.id,
-      finalWordCount,
-      notes,
-    )
-    .run();
-  const postId = Number(ins.meta.last_row_id);
-  await db
-    .prepare("UPDATE blog_topics SET status = 'used', post_id = ?, attempts = attempts + 1, last_error = NULL, updated_at = datetime('now') WHERE id = ?")
-    .bind(postId, topic.id)
-    .run();
+  let postId: number;
+  let slug: string;
+  if (existingDraft) {
+    postId = existingDraft.id;
+    const candidateSlug = pickSafeSlug(article.slug, title, primaryKw);
+    const conflict = await db.prepare('SELECT 1 FROM blog_posts WHERE slug = ? AND id <> ?').bind(candidateSlug, postId).first();
+    slug = conflict ? existingDraft.slug : candidateSlug;
+    await db
+      .prepare(
+        `UPDATE blog_posts SET slug = ?, title = ?, seo_title = ?, meta_description = ?, summary = ?, content_html = ?,
+           faq_json = ?, image_url = ?, image_alt = ?, primary_keyword = ?, secondary_keywords_json = ?, related_skus_json = ?,
+           status = ?, ai_model = ?, word_count = ?, quality_notes = ?,
+           published_at = CASE WHEN ? = 'published' AND published_at IS NULL THEN datetime('now') ELSE published_at END,
+           updated_at = datetime('now') WHERE id = ?`,
+      )
+      .bind(
+        slug,
+        title,
+        seoTitle,
+        metaDesc,
+        summary,
+        finalContent,
+        JSON.stringify(faq),
+        imageUrl,
+        article.image_alt || title,
+        primaryKw,
+        JSON.stringify(article.secondary_keywords),
+        JSON.stringify(skus),
+        status,
+        modelUsed,
+        finalWordCount,
+        notes,
+        status,
+        postId,
+      )
+      .run();
+  } else {
+    slug = await uniqueSlug(db, pickSafeSlug(article.slug, title, primaryKw));
+    const ins = await db
+      .prepare(
+        `INSERT INTO blog_posts (slug, title, seo_title, meta_description, summary, content_html, faq_json, image_url, image_alt,
+           primary_keyword, secondary_keywords_json, related_skus_json, sources_json, status, origin, ai_model, topic_id,
+           word_count, quality_notes, published_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', ?, 'ai', ?, ?, ?, ?, ${status === 'published' ? "datetime('now')" : 'NULL'})`,
+      )
+      .bind(
+        slug,
+        title,
+        seoTitle,
+        metaDesc,
+        summary,
+        finalContent,
+        JSON.stringify(faq),
+        imageUrl,
+        article.image_alt || title,
+        primaryKw,
+        JSON.stringify(article.secondary_keywords),
+        JSON.stringify(skus),
+        status,
+        modelUsed,
+        topic.id,
+        finalWordCount,
+        notes,
+      )
+      .run();
+    postId = Number(ins.meta.last_row_id);
+  }
+
+  if (passed) {
+    await db
+      .prepare("UPDATE blog_topics SET status = 'used', post_id = ?, attempts = attempts + 1, last_error = NULL, updated_at = datetime('now') WHERE id = ?")
+      .bind(postId, topic.id)
+      .run();
+  } else {
+    const nextAttempts = topic.attempts + 1;
+    const nextTopicStatus = nextAttempts >= MAX_ATTEMPTS ? 'failed' : 'pending';
+    await db
+      .prepare("UPDATE blog_topics SET status = ?, post_id = ?, attempts = ?, last_error = ?, updated_at = datetime('now') WHERE id = ?")
+      .bind(nextTopicStatus, postId, nextAttempts, report.blocking.join(' ').slice(0, 500), topic.id)
+      .run();
+  }
 
   const r: RunResult = {
     status: passed ? 'ok' : 'rejected',
@@ -706,6 +915,149 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual', ct
   if (trigger === 'cron') {
     const link = status === 'published' ? `https://vkinno.vn/cam-nang/${slug}` : `/quan-tri/bai-viet/${postId}`;
     await sendTelegramAlert(env, `📝 Cẩm nang: ${r.message}\n${link}`);
+  }
+  return r;
+}
+
+/** Cho AI viết lại / nâng cấp một bài nháp hoặc bài chờ duyệt để tự khắc phục toàn bộ lỗi kiểm tra chất lượng. */
+export async function rewriteDraftPost(env: Env, postId: number, ctx?: ExecutionContext): Promise<RunResult> {
+  const db = env.DB;
+  const post = await db.prepare('SELECT * FROM blog_posts WHERE id = ?').bind(postId).first<import('./store').BlogPostRow>();
+  if (!post) throw new ApiError(404, 'NOT_FOUND', 'Không tìm thấy bài viết.');
+  if (post.status === 'published') throw new ApiError(409, 'ALREADY_PUBLISHED', 'Bài đã đăng lên web, không tự viết lại ghi đè.');
+
+  const gemini = await getGeminiKey(env);
+  if (!gemini) throw new ApiError(503, 'NO_API_KEY', 'Chưa có khoá Gemini — nhập ở Quản trị → Bài viết → Tự viết bằng AI.');
+
+  const settings = await readBlogSettings(db);
+  const [existingRows, liveCatalog, topic] = await Promise.all([
+    db
+      .prepare("SELECT title, slug FROM blog_posts WHERE status IN ('published', 'review') AND id <> ? ORDER BY id DESC LIMIT 200")
+      .bind(postId)
+      .all<{ title: string; slug: string }>(),
+    loadResolvedCatalog(db),
+    post.topic_id ? db.prepare('SELECT * FROM blog_topics WHERE id = ?').bind(post.topic_id).first<TopicRow>() : Promise.resolve(null),
+  ]);
+  const existingTitles = existingRows.results.map((x) => x.title);
+  const activeCatalog = liveCatalog.products.filter((p) => p.is_active === 1);
+  const catalogForFacts = activeCatalog.length > 0 ? activeCatalog : liveCatalog.products;
+  const liveSlugSet = new Set(catalogForFacts.map((p) => p.slug));
+  const liveSkuSet = new Set(catalogForFacts.map((p) => p.sku));
+
+  const primaryKw = (topic?.primary_keyword || post.primary_keyword || post.title).trim();
+  const baseFaq = parseJsonArray<{ q: string; a: string }>(post.faq_json);
+  const baseSkus = parseJsonArray<string>(post.related_skus_json);
+  const baseArticle: Article = {
+    title: post.title,
+    seo_title: post.seo_title || post.title,
+    slug: post.slug,
+    meta_description: post.meta_description || post.summary,
+    summary: post.summary,
+    primary_keyword: primaryKw,
+    secondary_keywords: parseJsonArray<string>(post.secondary_keywords_json),
+    content_html: post.content_html,
+    faq: baseFaq,
+    image_alt: post.image_alt,
+    image_prompt: '',
+    inline_images: [],
+    related_skus: baseSkus,
+  };
+  const systemPrompt = settings.seoGuidelines
+    ? `${SYSTEM_PROMPT}\n\nQUY CHUẨN SEO & PHONG CÁCH BỔ SUNG TỪ QUẢN TRỊ:\n${settings.seoGuidelines}`
+    : SYSTEM_PROMPT;
+
+  const initialState = normalizeDraft(baseArticle, primaryKw, existingTitles, liveSlugSet);
+  const healed = await selfHealDraft({
+    apiKey: gemini.key,
+    preferredModel: settings.model,
+    modelUsed: post.ai_model || settings.model,
+    system: systemPrompt,
+    initial: initialState,
+    primaryKw,
+    existingTitles,
+    liveSlugSet,
+    forceRun: true,
+  });
+
+  const { article, title, seoTitle, metaDesc, summary, faq, report } = healed.state;
+  const topicSkus = topic ? parseJsonArray<string>(topic.related_skus_json) : [];
+  const linkedSkus = [...healed.state.content.matchAll(/href="\/san-pham\/([^"#?]+)"/g)]
+    .map((m) => catalogForFacts.find((p) => p.slug === m[1])?.sku)
+    .filter((s): s is string => Boolean(s));
+  const skus = [...new Set([...article.related_skus, ...baseSkus, ...topicSkus, ...linkedSkus])]
+    .filter((s) => liveSkuSet.has(s))
+    .slice(0, 3);
+  const cover = catalogForFacts.find((p) => p.sku === skus[0]) ?? catalogForFacts[0] ?? products[0];
+  const { imageUrl, finalContent } = await generateMediaForDraft({
+    env,
+    apiKey: gemini.key,
+    settings,
+    state: healed.state,
+    primaryKw,
+    skus,
+    existingImageUrl: post.image_url || cover.image_url,
+  });
+
+  const finalWordCount = countWords(finalContent);
+  const passed = report.blocking.length === 0;
+  const nextStatus = !passed ? 'draft' : settings.autoPublish ? 'published' : 'review';
+  const notes = [...report.blocking.map((b) => `CHẶN: ${b}`), ...report.warnings.map((w) => `Lưu ý: ${w}`)].join('\n');
+
+  await db
+    .prepare(
+      `UPDATE blog_posts SET title = ?, seo_title = ?, meta_description = ?, summary = ?, content_html = ?,
+         faq_json = ?, image_url = ?, image_alt = ?, primary_keyword = ?, related_skus_json = ?,
+         status = ?, ai_model = ?, word_count = ?, quality_notes = ?,
+         published_at = CASE WHEN ? = 'published' AND published_at IS NULL THEN datetime('now') ELSE published_at END,
+         updated_at = datetime('now') WHERE id = ?`,
+    )
+    .bind(
+      title,
+      seoTitle,
+      metaDesc,
+      summary,
+      finalContent,
+      JSON.stringify(faq),
+      imageUrl,
+      article.image_alt || post.image_alt || title,
+      primaryKw,
+      JSON.stringify(skus),
+      nextStatus,
+      healed.modelUsed,
+      finalWordCount,
+      notes,
+      nextStatus,
+      postId,
+    )
+    .run();
+
+  if (topic) {
+    if (passed) {
+      await db
+        .prepare("UPDATE blog_topics SET status = 'used', post_id = ?, attempts = attempts + 1, last_error = NULL, updated_at = datetime('now') WHERE id = ?")
+        .bind(postId, topic.id)
+        .run();
+    } else {
+      const nextAttempts = topic.attempts + 1;
+      await db
+        .prepare("UPDATE blog_topics SET status = ?, post_id = ?, attempts = ?, last_error = ?, updated_at = datetime('now') WHERE id = ?")
+        .bind(nextAttempts >= MAX_ATTEMPTS ? 'failed' : 'pending', postId, nextAttempts, report.blocking.join(' ').slice(0, 500), topic.id)
+        .run();
+    }
+  }
+
+  const r: RunResult = {
+    status: passed ? 'ok' : 'rejected',
+    message: passed
+      ? `Đã viết lại "${title}" (${finalWordCount} chữ) — ${nextStatus === 'published' ? 'đã đăng' : 'chờ duyệt'}.`
+      : `Đã thử viết lại "${title}" nhưng vẫn chưa đạt: ${report.blocking.join(' ')}`,
+    post_id: postId,
+    post_status: nextStatus,
+    topic_id: topic?.id,
+  };
+  await logRun(db, { ...r, trigger: 'manual', model: healed.modelUsed, usage: healed.usage });
+  if (nextStatus === 'published') {
+    scheduleIndexNow(env, [postUrl(post.slug), `${SITE_URL}${BLOG_PATH}`, `${SITE_URL}/`], ctx);
   }
   return r;
 }

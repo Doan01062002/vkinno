@@ -149,6 +149,22 @@ export function BlogPostEdit() {
     onError: (e) => toast.error(e),
   });
 
+  const rewrite = useMutation({
+    mutationFn: () =>
+      apiFetch<PostDetail & { result?: { status: string; message: string } }>(`/blog/posts/${id}/rewrite`, {
+        method: 'POST',
+        json: {},
+      }),
+    onSuccess: (updated) => {
+      qc.setQueryData(key, updated);
+      setForm(toForm(updated));
+      invalidate();
+      if (updated.result?.status === 'ok') toast.success(updated.result.message);
+      else toast.error(updated.result?.message || 'Đã thử viết lại nhưng bài vẫn còn lỗi chặn.');
+    },
+    onError: (e) => toast.error(e),
+  });
+
   if (post.isLoading || (!form && !post.isError)) return <p className="text-sm text-muted">Đang tải…</p>;
   if (post.isError || !post.data || !form)
     return (
@@ -160,7 +176,7 @@ export function BlogPostEdit() {
   const p = post.data;
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm({ ...form, [k]: v });
   const previewUrl = `/cam-nang/${p.slug}${p.status === 'published' ? '' : '?xem-truoc=1'}`;
-  const busy = save.isPending || setStatus.isPending;
+  const busy = save.isPending || setStatus.isPending || rewrite.isPending;
 
   return (
     <>
@@ -328,13 +344,23 @@ export function BlogPostEdit() {
               </p>
             )}
             {p.quality.blocking.length > 0 && (
-              <ul className="mt-2 space-y-1.5">
-                {p.quality.blocking.map((b) => (
-                  <li key={b} className="flex gap-2 text-sm text-danger">
-                    <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden /> {b}
-                  </li>
-                ))}
-              </ul>
+              <>
+                <ul className="mt-2 space-y-1.5">
+                  {p.quality.blocking.map((b) => (
+                    <li key={b} className="flex gap-2 text-sm text-danger">
+                      <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden /> {b}
+                    </li>
+                  ))}
+                </ul>
+                {p.status !== 'published' && (
+                  <div className="mt-3">
+                    <Button type="button" size="sm" variant="secondary" loading={rewrite.isPending} disabled={busy} onClick={() => rewrite.mutate()}>
+                      <Sparkles size={14} aria-hidden /> AI viết lại đạt chuẩn
+                    </Button>
+                    {rewrite.isPending && <p className="mt-1 text-xs text-muted">Đang nhờ AI biên tập lại bài cho đạt chuẩn SEO…</p>}
+                  </div>
+                )}
+              </>
             )}
             {p.quality.warnings.length > 0 && (
               <ul className="mt-2 space-y-1.5">
