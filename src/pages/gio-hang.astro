@@ -16,7 +16,7 @@ const trashIcon = svg("trash-2", "text-base");
 
 <Layout
   title="Giỏ Hàng Của Bạn - VKINNO"
-  description="Xem sản phẩm, nhận ưu đãi miễn phí vận chuyển đơn từ 199.000đ và áp mã KHACHCU10 tại giỏ hàng VKINNO."
+  description="Xem sản phẩm, nhận ưu đãi miễn phí vận chuyển đơn từ 199.000đ và áp mã ưu đãi tại giỏ hàng VKINNO."
   robots="noindex, follow"
 >
   <div class="w-full min-h-screen bg-[#F8FAFC] py-8 font-inter">
@@ -103,7 +103,7 @@ const trashIcon = svg("trash-2", "text-base");
           <!-- Voucher Input Section -->
           <div class="space-y-2" id="voucher-box">
             <label for="cart-voucher-input" class="block text-xs font-extrabold text-[#475569] uppercase tracking-wider">
-              Mã ưu đãi / E-Voucher (VD: KHACHCU10 hoặc mã đối tác)
+              Mã ưu đãi / E-Voucher (nếu có)
             </label>
             <div class="flex gap-2">
               <input
@@ -205,7 +205,7 @@ const trashIcon = svg("trash-2", "text-base");
         if (upsellActions) upsellActions.classList.add("hidden");
       } else if (subtotal >= liveFreeship) {
         if (statusText) {
-          statusText.innerHTML = `<span class="text-[#047857] font-extrabold">🎉 Chúc mừng! Đơn hàng đã đủ điều kiện MIỄN PHÍ VẬN CHUYỂN toàn quốc (giữ nguyên kể cả khi áp mã KHACHCU10).</span>`;
+          statusText.innerHTML = `<span class="text-[#047857] font-extrabold">🎉 Chúc mừng! Đơn hàng đã đủ điều kiện MIỄN PHÍ VẬN CHUYỂN toàn quốc (giữ nguyên kể cả khi áp mã ưu đãi).</span>`;
         }
         if (badge) {
           badge.textContent = "ĐÃ FREESHIP 0 ₫";

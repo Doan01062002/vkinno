@@ -249,8 +249,10 @@ const productSchema = {
             <button
               type="button"
               id="btn-add-to-cart"
+              data-add-cart-manual
+              data-sku={product.sku}
               data-cta="pdp-add-cart"
-              class="w-full py-3.5 px-4 min-h-[48px] border-2 border-[#1E2B6B] hover:bg-[#EEF2FF] text-[#1E2B6B] text-xs sm:text-sm font-extrabold uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+              class="w-full py-3.5 px-4 min-h-[48px] border-2 border-[#1E2B6B] hover:bg-[#EEF2FF] text-[#1E2B6B] text-xs sm:text-sm font-extrabold uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
             >
               <Icon name="shopping-basket" />
               <span>Thêm vào giỏ</span>
@@ -259,8 +261,10 @@ const productSchema = {
             <button
               type="button"
               id="btn-buy-now"
+              data-buy-now-btn
+              data-sku={product.sku}
               data-cta="pdp-buy-now"
-              class="w-full py-3.5 px-4 min-h-[48px] bg-[#FF8A15] hover:bg-[#E57600] text-[#0F1638] text-xs sm:text-sm font-extrabold uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+              class="w-full py-3.5 px-4 min-h-[48px] bg-[#FF8A15] hover:bg-[#E57600] text-[#0F1638] text-xs sm:text-sm font-extrabold uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm disabled:opacity-50 disabled:pointer-events-none"
             >
               <Icon name="zap" />
               <span>Mua ngay</span>
@@ -472,14 +476,18 @@ const productSchema = {
     <button
       type="button"
       id="btn-mobile-sticky-add"
-      class="flex-1 min-h-[48px] px-3 rounded-xl border-2 border-[#1E2B6B] text-[#1E2B6B] font-extrabold text-xs uppercase tracking-wide cursor-pointer"
+      data-add-cart-manual
+      data-sku={product.sku}
+      class="flex-1 min-h-[48px] px-3 rounded-xl border-2 border-[#1E2B6B] text-[#1E2B6B] font-extrabold text-xs uppercase tracking-wide cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
     >
       Thêm giỏ
     </button>
     <button
       type="button"
       id="btn-mobile-sticky-buy"
-      class="flex-1 min-h-[48px] px-3 rounded-xl bg-[#FF8A15] text-[#0F1638] font-extrabold text-xs uppercase tracking-wide cursor-pointer shadow-xs"
+      data-buy-now-btn
+      data-sku={product.sku}
+      class="flex-1 min-h-[48px] px-3 rounded-xl bg-[#FF8A15] text-[#0F1638] font-extrabold text-xs uppercase tracking-wide cursor-pointer shadow-xs disabled:opacity-50 disabled:pointer-events-none"
     >
       Mua ngay
     </button>
@@ -533,16 +541,26 @@ const productSchema = {
     tabDescContent?.classList.add("hidden");
   });
 
+  function isPdpUnavailable() {
+    const cat = window.vkinnoCatalog || [];
+    const live = cat.find((c) => c.sku === product.sku);
+    if (!live) return false;
+    return live.is_active === 0 || (typeof live.available_stock === "number" && live.available_stock <= 0);
+  }
+
   function doAddToCart() {
-    if (window.vkinnoAddToCart) {
-      window.vkinnoAddToCart(product.name, product.price_vnd, product.image_url, product.slug, qty, product.sku);
+    if (isPdpUnavailable()) {
+      window.vkinnoShowToast?.("Sản phẩm này hiện tạm hết hàng.");
+      return false;
     }
+    if (window.vkinnoAddToCart) {
+      return window.vkinnoAddToCart(product.name, product.price_vnd, product.image_url, product.slug, qty, product.sku) !== false;
+    }
+    return false;
   }
 
   function doBuyNow() {
-    if (window.vkinnoAddToCart) {
-      window.vkinnoAddToCart(product.name, product.price_vnd, product.image_url, product.slug, qty, product.sku);
-    }
+    if (!doAddToCart()) return;
     window.location.href = "/thanh-toan";
   }
 

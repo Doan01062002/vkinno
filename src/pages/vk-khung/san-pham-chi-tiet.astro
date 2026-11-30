@@ -32,6 +32,7 @@ const schema = "__VK_SCHEMA__" as unknown as Record<string, unknown>;
     price_vnd: number;
     image_url: string;
     is_active: number;
+    available_stock?: number;
   }
 
   let pdp: PdpData | null = null;
@@ -94,16 +95,18 @@ const schema = "__VK_SCHEMA__" as unknown as Record<string, unknown>;
 
   function doAddToCart() {
     const item = resolvePdpItem();
-    if (!item || item.is_active === 0) return;
-    if (typeof (window as any).vkinnoAddToCart === "function") {
-      (window as any).vkinnoAddToCart(item.name, item.price_vnd, item.image_url, item.slug, qty, item.sku);
+    if (!item || item.is_active === 0 || (typeof item.available_stock === "number" && item.available_stock <= 0)) {
+      (window as any).vkinnoShowToast?.("Sản phẩm này hiện tạm hết hàng.");
+      return false;
     }
+    if (typeof (window as any).vkinnoAddToCart === "function") {
+      return (window as any).vkinnoAddToCart(item.name, item.price_vnd, item.image_url, item.slug, qty, item.sku) !== false;
+    }
+    return false;
   }
 
   function doBuyNow() {
-    const item = resolvePdpItem();
-    if (!item || item.is_active === 0) return;
-    doAddToCart();
+    if (!doAddToCart()) return;
     window.location.href = "/thanh-toan";
   }
 

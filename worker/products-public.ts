@@ -87,10 +87,15 @@ function renderProductCard(p: ResolvedCatalogProduct): string {
             : ''
         }
       </div>
-      <button type="button" data-add-cart-btn data-sku="${esc(p.sku)}" data-name="${esc(p.name)}" data-price="${p.price_vnd}" data-image="${esc(p.image_url)}" data-slug="${esc(p.slug)}" class="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#F3F6FC] hover:bg-[#FF8A15] text-[#1E2B6B] hover:text-[#0F1638] font-display font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer border border-slate-200 hover:border-[#FF8A15]">
+      ${(() => {
+        const cardInactive = p.is_active === 0;
+        const cardUnavailable = cardInactive || p.available_stock <= 0;
+        const label = cardInactive ? 'Ngừng bán' : cardUnavailable ? 'Tạm hết hàng' : 'Thêm vào giỏ';
+        return `<button type="button" data-add-cart-btn data-sku="${esc(p.sku)}" data-name="${esc(p.name)}" data-price="${p.price_vnd}" data-image="${esc(p.image_url)}" data-slug="${esc(p.slug)}" data-default-label="Thêm vào giỏ" ${cardUnavailable ? 'disabled' : ''} class="w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#F3F6FC] hover:bg-[#FF8A15] text-[#1E2B6B] hover:text-[#0F1638] font-display font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer border border-slate-200 hover:border-[#FF8A15] disabled:opacity-50 disabled:pointer-events-none">
         ${svg('shopping-cart-plus', 'text-sm [stroke-width:2.25]')}
-        <span>Thêm vào giỏ</span>
-      </button>
+        <span>${label}</span>
+      </button>`;
+      })()}
     </div>
   </div>
 </article>`;
@@ -300,6 +305,8 @@ function renderDetailBody(
   const disc = discountPct(product);
   const isBulk5L = product.volume_ml >= 5000;
   const inactive = product.is_active === 0;
+  const unavailable = inactive || product.available_stock <= 0;
+  const buyLabel = inactive ? 'Ngừng bán' : unavailable ? 'Tạm hết hàng' : 'Mua ngay';
   const stockLabel = inactive
     ? 'Ngừng kinh doanh'
     : product.available_stock > 0
@@ -313,6 +320,7 @@ function renderDetailBody(
     price_vnd: product.price_vnd,
     image_url: product.image_url,
     is_active: product.is_active,
+    available_stock: product.available_stock,
   };
 
   return `<script type="application/json" id="vk-pdp-data">${jsonForScript(pdpData)}</script>
@@ -419,7 +427,7 @@ function renderDetailBody(
             <input type="text" id="qty-input" value="1" readonly aria-label="Số lượng đặt mua" class="h-11 w-12 text-center text-base font-extrabold text-[#0F172A] focus:outline-none tabular-nums" />
             <button type="button" id="qty-plus" aria-label="Tăng số lượng" class="w-11 h-11 flex items-center justify-center text-[#0F172A] hover:bg-[#F1F5F9] font-extrabold text-base cursor-pointer transition-colors">+</button>
           </div>
-          <span class="text-xs font-bold ${inactive ? 'text-[#C81E1E]' : 'text-[#047857]'} flex items-center gap-1.5 tabular-nums" data-live-stock="${esc(product.sku)}">
+          <span class="text-xs font-bold ${unavailable ? 'text-[#C81E1E]' : 'text-[#047857]'} flex items-center gap-1.5 tabular-nums" data-live-stock="${esc(product.sku)}">
             ${svg('circle-check', 'text-xs [stroke-width:2.25]')}
             <span>${esc(stockLabel)}</span>
           </span>
@@ -428,11 +436,11 @@ function renderDetailBody(
 
       <div class="space-y-4 pt-2">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-          <button type="button" id="btn-add-to-cart" data-add-cart-manual data-sku="${esc(product.sku)}" ${inactive ? 'disabled' : ''} data-cta="pdp-add-cart" class="w-full py-3.5 px-4 min-h-[48px] border-2 border-[#1E2B6B] hover:bg-[#EEF2FF] text-[#1E2B6B] text-xs sm:text-sm font-extrabold uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:pointer-events-none">
+          <button type="button" id="btn-add-to-cart" data-add-cart-manual data-sku="${esc(product.sku)}" ${unavailable ? 'disabled' : ''} data-cta="pdp-add-cart" class="w-full py-3.5 px-4 min-h-[48px] border-2 border-[#1E2B6B] hover:bg-[#EEF2FF] text-[#1E2B6B] text-xs sm:text-sm font-extrabold uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:pointer-events-none">
             ${svg('shopping-basket')} <span>Thêm vào giỏ</span>
           </button>
-          <button type="button" id="btn-buy-now" ${inactive ? 'disabled' : ''} data-cta="pdp-buy-now" class="w-full py-3.5 px-4 min-h-[48px] bg-[#FF8A15] hover:bg-[#E57600] text-[#0F1638] text-xs sm:text-sm font-extrabold uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm disabled:opacity-50 disabled:pointer-events-none">
-            ${svg('zap')} <span>Mua ngay</span>
+          <button type="button" id="btn-buy-now" data-buy-now-btn data-sku="${esc(product.sku)}" data-default-label="Mua ngay" ${unavailable ? 'disabled' : ''} data-cta="pdp-buy-now" class="w-full py-3.5 px-4 min-h-[48px] bg-[#FF8A15] hover:bg-[#E57600] text-[#0F1638] text-xs sm:text-sm font-extrabold uppercase tracking-wider rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer shadow-sm disabled:opacity-50 disabled:pointer-events-none">
+            ${svg('zap')} <span>${esc(buyLabel)}</span>
           </button>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-3 border-t border-[#E2E8F0] text-xs text-[#475569] font-semibold">
@@ -541,8 +549,8 @@ function renderDetailBody(
 
 <div id="product-sticky-bar" class="lg:hidden fixed bottom-0 left-0 right-0 z-[100] bg-white border-t border-[#CBD5E1] px-4 pt-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] shadow-[0_-6px_20px_rgba(15,23,42,0.08)] flex items-center gap-2.5">
   <a data-site-zalo href="${esc(SITE_CONFIG.zaloUrl)}" target="_blank" rel="noopener noreferrer" aria-label="Hỏi kỹ thuật qua Zalo" class="w-12 h-12 rounded-xl border border-[#CBD5E1] bg-[#F8FAFC] text-[#1E2B6B] flex flex-col items-center justify-center shrink-0 text-xs font-extrabold">${svg('message-circle-more', 'text-base text-[#0068FF]')}<span>Zalo</span></a>
-  <button type="button" id="btn-mobile-sticky-add" ${inactive ? 'disabled' : ''} class="flex-1 min-h-[48px] px-3 rounded-xl border-2 border-[#1E2B6B] text-[#1E2B6B] font-extrabold text-xs uppercase tracking-wide cursor-pointer disabled:opacity-50 disabled:pointer-events-none">Thêm giỏ</button>
-  <button type="button" id="btn-mobile-sticky-buy" ${inactive ? 'disabled' : ''} class="flex-1 min-h-[48px] px-3 rounded-xl bg-[#FF8A15] text-[#0F1638] font-extrabold text-xs uppercase tracking-wide cursor-pointer shadow-xs disabled:opacity-50 disabled:pointer-events-none">Mua ngay</button>
+  <button type="button" id="btn-mobile-sticky-add" data-add-cart-manual data-sku="${esc(product.sku)}" ${unavailable ? 'disabled' : ''} class="flex-1 min-h-[48px] px-3 rounded-xl border-2 border-[#1E2B6B] text-[#1E2B6B] font-extrabold text-xs uppercase tracking-wide cursor-pointer disabled:opacity-50 disabled:pointer-events-none">Thêm giỏ</button>
+  <button type="button" id="btn-mobile-sticky-buy" data-buy-now-btn data-sku="${esc(product.sku)}" data-default-label="Mua ngay" ${unavailable ? 'disabled' : ''} class="flex-1 min-h-[48px] px-3 rounded-xl bg-[#FF8A15] text-[#0F1638] font-extrabold text-xs uppercase tracking-wide cursor-pointer shadow-xs disabled:opacity-50 disabled:pointer-events-none">${esc(buyLabel)}</button>
 </div>`;
 }
 

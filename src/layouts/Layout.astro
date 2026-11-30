@@ -406,6 +406,12 @@ const ICON_SVG = {
         const match = window.vkinnoCatalog.find(
           (p) => p.sku === skuHint || p.slug === slug || p.name === name
         );
+        if (match && (match.is_active === 0 || (typeof match.available_stock === "number" && match.available_stock <= 0))) {
+          window.vkinnoShowToast(
+            match.is_active === 0 ? "Sản phẩm này hiện ngừng kinh doanh." : "Sản phẩm này hiện tạm hết hàng."
+          );
+          return false;
+        }
         const resolvedSku = match ? match.sku : skuHint || slug || name;
         const resolvedName = match ? match.name : name;
         const resolvedPrice = match ? match.price_vnd : Number(price) || 0;
@@ -430,6 +436,7 @@ const ICON_SVG = {
         }
         saveCart();
         window.vkinnoShowToast(`Đã thêm "${resolvedName}" vào giỏ hàng!`);
+        return true;
       };
 
       window.vkinnoUpdateCartQty = function (index, delta) {
@@ -449,13 +456,15 @@ const ICON_SVG = {
         if (!btn) return;
         e.preventDefault();
         e.stopPropagation();
+        if (btn.hasAttribute("disabled")) return;
         const sku = btn.getAttribute("data-sku");
         const name = btn.getAttribute("data-name");
         const price = Number(btn.getAttribute("data-price") || 0);
         const image = btn.getAttribute("data-image");
         const slug = btn.getAttribute("data-slug");
-        window.vkinnoAddToCart(name, price, image, slug, 1, sku);
-        openCartDrawer();
+        if (window.vkinnoAddToCart(name, price, image, slug, 1, sku)) {
+          openCartDrawer();
+        }
       });
 
       document.getElementById("cart-checkout-btn")?.addEventListener("click", () => {
@@ -636,26 +645,55 @@ const ICON_SVG = {
               const b = lp.brand || "VKINNO";
               el.textContent = Number(lp.volume_ml || 0) >= 5000 ? `${b} · Can 5L VAT 8%` : b;
             });
+            const inactive = lp.is_active === 0;
+            const outOfStock = !inactive && Number(lp.available_stock ?? 0) <= 0;
+            const unavailable = inactive || outOfStock;
+
             document.querySelectorAll(`[data-live-stock="${lp.sku}"]`).forEach((el) => {
-              el.textContent =
-                lp.is_active === 0
-                  ? "Ngừng kinh doanh"
-                  : lp.available_stock > 0
-                    ? `Còn ${lp.available_stock} ${lp.unit || "sản phẩm"} tại kho Hoài Đức`
-                    : "Tạm hết hàng";
+              el.textContent = inactive
+                ? "Ngừng kinh doanh"
+                : lp.available_stock > 0
+                  ? `Còn ${lp.available_stock} ${lp.unit || "sản phẩm"} tại kho Hoài Đức`
+                  : "Tạm hết hàng";
+              el.classList.toggle("text-[#C81E1E]", unavailable);
+              el.classList.toggle("text-[#047857]", !unavailable);
             });
-            document.querySelectorAll(`[data-add-cart-btn][data-sku="${lp.sku}"]`).forEach((btn) => {
-              btn.setAttribute("data-name", lp.name);
-              btn.setAttribute("data-price", String(lp.price_vnd));
-              if (lp.image_url) btn.setAttribute("data-image", lp.image_url);
-              if (lp.slug) btn.setAttribute("data-slug", lp.slug);
-              if (lp.is_active === 0) {
+
+            const syncActionBtn = (btn, updateLabel) => {
+              if (btn.hasAttribute("data-add-cart-btn")) {
+                btn.setAttribute("data-name", lp.name);
+                btn.setAttribute("data-price", String(lp.price_vnd));
+                if (lp.image_url) btn.setAttribute("data-image", lp.image_url);
+                if (lp.slug) btn.setAttribute("data-slug", lp.slug);
+              }
+              const span = btn.querySelector("span");
+              const labelTarget = span || btn;
+              if (updateLabel && !btn.hasAttribute("data-default-label")) {
+                btn.setAttribute("data-default-label", labelTarget.textContent || "");
+              }
+              if (unavailable) {
                 btn.setAttribute("disabled", "true");
                 btn.classList.add("opacity-50", "pointer-events-none");
+                if (updateLabel) {
+                  labelTarget.textContent = inactive ? "Ngừng bán" : "Tạm hết hàng";
+                }
               } else {
                 btn.removeAttribute("disabled");
                 btn.classList.remove("opacity-50", "pointer-events-none");
+                if (updateLabel && btn.hasAttribute("data-default-label")) {
+                  labelTarget.textContent = btn.getAttribute("data-default-label") || "";
+                }
               }
+            };
+
+            document.querySelectorAll(`[data-add-cart-btn][data-sku="${lp.sku}"]`).forEach((btn) => {
+              syncActionBtn(btn, true);
+            });
+            document.querySelectorAll(`[data-add-cart-manual][data-sku="${lp.sku}"]`).forEach((btn) => {
+              syncActionBtn(btn, false);
+            });
+            document.querySelectorAll(`[data-buy-now-btn][data-sku="${lp.sku}"]`).forEach((btn) => {
+              syncActionBtn(btn, true);
             });
             cart.forEach((ci) => {
               if (ci.sku === lp.sku) {

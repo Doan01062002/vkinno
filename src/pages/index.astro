@@ -733,6 +733,7 @@ const homeCategories = DEFAULT_HOME_CATEGORIES;
       priceRow.appendChild(lpEl);
     }
 
+    const btnUnavailable = lp.is_active === 0 || Number(lp.available_stock ?? 0) <= 0;
     const btn = document.createElement("button");
     btn.type = "button";
     btn.setAttribute("data-add-cart-btn", "");
@@ -741,9 +742,16 @@ const homeCategories = DEFAULT_HOME_CATEGORIES;
     btn.setAttribute("data-price", String(lp.price_vnd || 0));
     btn.setAttribute("data-image", String(lp.image_url || "/logo.png"));
     btn.setAttribute("data-slug", String(lp.slug || ""));
+    btn.setAttribute("data-default-label", "+ Thêm vào giỏ");
     btn.className =
-      "w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#F3F6FC] hover:bg-[#FF8A15] text-[#1E2B6B] hover:text-[#0F1638] font-display font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer border border-slate-200 hover:border-[#FF8A15]";
-    btn.textContent = "+ Thêm vào giỏ";
+      "w-full min-h-[44px] px-3 py-2 rounded-xl bg-[#F3F6FC] hover:bg-[#FF8A15] text-[#1E2B6B] hover:text-[#0F1638] font-display font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer border border-slate-200 hover:border-[#FF8A15] disabled:opacity-50 disabled:pointer-events-none";
+    if (btnUnavailable) {
+      btn.setAttribute("disabled", "true");
+      btn.classList.add("opacity-50", "pointer-events-none");
+      btn.textContent = lp.is_active === 0 ? "Ngừng bán" : "Tạm hết hàng";
+    } else {
+      btn.textContent = "+ Thêm vào giỏ";
+    }
     foot.append(priceRow, btn);
 
     body.append(head, foot);
