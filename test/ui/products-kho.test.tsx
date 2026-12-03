@@ -185,6 +185,71 @@ describe('Sản phẩm', () => {
       items: [{ component_sku: 'VK-001', qty_per_combo: 3 }],
     });
   });
+
+  it('tạo nhiều phân loại quy cách cùng lúc từ màn hình sửa sản phẩm và tự liên kết sản phẩm gốc', async () => {
+    const base = product({
+      sku: 'VK-SOLAR-SHIELD-5L',
+      name: 'Solar Shield đậm đặc can 5L',
+      slug: 'solar-shield-can-5l',
+      price_vnd: 295000,
+      listed_price_vnd: 380000,
+      unit: 'can',
+      category: 'Tẩy Rửa Gia Đình & Pin Mặt Trời',
+      volume_ml: 5000,
+      variant_group: '',
+      variant_label: '',
+    });
+    const calls = stubApi('ADMIN', {
+      'GET /products': () => list([base]),
+      'GET /products/VK-SOLAR-SHIELD-5L': () => base,
+      'PUT /products/VK-SOLAR-SHIELD-5L': (c) => ({ ...base, ...c.body }),
+      'POST /products': (c) => product({ ...c.body, bom: [] }),
+    });
+    open('/san-pham/VK-SOLAR-SHIELD-5L');
+
+    expect(await screen.findByText('Các phân loại quy cách / dung tích cùng dòng')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /Chai 500ml/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Can 1L/i }));
+
+    expect(await screen.findByDisplayValue('VK-SOLAR-SHIELD-500ML')).toBeTruthy();
+    expect(screen.getByDisplayValue('VK-SOLAR-SHIELD-1L')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo 2 phân loại mới' }));
+    expect(await screen.findByText('Tạo 2 phân loại quy cách?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Xác nhận tạo' }));
+
+    await waitFor(() => {
+      const posts = calls.filter((c) => c.method === 'POST' && c.path === '/products');
+      expect(posts).toHaveLength(2);
+    });
+
+    const linkCall = calls.find((c) => c.method === 'PUT' && c.path === '/products/VK-SOLAR-SHIELD-5L');
+    expect(linkCall?.body).toEqual({
+      variant_group: 'SOLAR-SHIELD',
+      variant_label: 'Can 5L',
+    });
+
+    const postBodies = calls.filter((c) => c.method === 'POST' && c.path === '/products').map((c) => c.body);
+    expect(postBodies).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          sku: 'VK-SOLAR-SHIELD-500ML',
+          volume_ml: 500,
+          unit: 'chai',
+          variant_group: 'SOLAR-SHIELD',
+          variant_label: 'Chai 500ml',
+        }),
+        expect.objectContaining({
+          sku: 'VK-SOLAR-SHIELD-1L',
+          volume_ml: 1000,
+          unit: 'can',
+          variant_group: 'SOLAR-SHIELD',
+          variant_label: 'Can 1L',
+        }),
+      ]),
+    );
+  });
 });
 
 describe('Tồn kho', () => {

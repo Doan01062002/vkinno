@@ -13,6 +13,7 @@ import { formatNumber, formatVnd } from '../lib/format';
 import { formatVariantLabel } from '../../shared/variants';
 import { BomEditor, type BomRow } from './products/BomEditor';
 import { ImageUploader } from './products/ImageUploader';
+import { VariantManager, type VariantListRow } from './products/VariantManager';
 
 const CATEGORY_PRESETS = [
   'Tẩy Rửa Gia Đình & Pin Mặt Trời',
@@ -255,14 +256,16 @@ function ProductForm({ product }: { product?: ProductDetail }) {
   const skuVal = watch('sku');
   const volumeVal = watch('volume_ml');
   const unitVal = watch('unit');
+  const variantGroupVal = watch('variant_group');
   const variantGroupsQuery = useQuery({
     queryKey: ['/products', 'variant-groups'],
-    queryFn: () => apiFetch<{ items: Array<{ variant_group?: string }> }>('/products?page_size=100'),
+    queryFn: () => apiFetch<{ items: VariantListRow[] }>('/products?page_size=100'),
     staleTime: 60_000,
   });
+  const allCatalogProducts = variantGroupsQuery.data?.items ?? [];
   const existingVariantGroups = [
     ...new Set(
-      (variantGroupsQuery.data?.items ?? [])
+      allCatalogProducts
         .map((it) => (it.variant_group ?? '').trim())
         .filter(Boolean),
     ),
@@ -558,6 +561,16 @@ function ProductForm({ product }: { product?: ProductDetail }) {
             </Button>
           </div>
         </form>
+
+        {!creating && (
+          <VariantManager
+            key={product.sku}
+            product={product}
+            currentFormGroup={variantGroupVal}
+            allProducts={allCatalogProducts}
+            onGroupLinked={(g) => setValue('variant_group', g, { shouldDirty: false })}
+          />
+        )}
 
         {!creating && product.is_combo === 1 && (
           <BomEditor key={JSON.stringify(product.bom)} sku={product.sku} initial={product.bom} />
