@@ -10,6 +10,7 @@ import { useToast } from '../components/Toast';
 import { ApiClientError, apiFetch, fieldErrors } from '../lib/api';
 import { useMe } from '../lib/auth';
 import { formatNumber, formatVnd } from '../lib/format';
+import { formatVariantLabel } from '../../shared/variants';
 import { BomEditor, type BomRow } from './products/BomEditor';
 import { ImageUploader } from './products/ImageUploader';
 
@@ -41,6 +42,8 @@ interface ProductDetail {
   prohibited_surfaces?: string;
   safety_notes?: string;
   volume_ml?: number;
+  variant_group?: string;
+  variant_label?: string;
   seo_title?: string;
   meta_description?: string;
   batch_code: string;
@@ -75,6 +78,8 @@ interface FormValues {
   prohibited_surfaces: string;
   safety_notes: string;
   volume_ml: number;
+  variant_group: string;
+  variant_label: string;
   seo_title: string;
   meta_description: string;
   batch_code: string;
@@ -103,6 +108,8 @@ const EMPTY: FormValues = {
   prohibited_surfaces: '',
   safety_notes: '',
   volume_ml: 0,
+  variant_group: '',
+  variant_label: '',
   seo_title: '',
   meta_description: '',
   batch_code: '',
@@ -150,6 +157,8 @@ const toValues = (p: ProductDetail): FormValues => ({
   prohibited_surfaces: p.prohibited_surfaces ?? '',
   safety_notes: p.safety_notes ?? '',
   volume_ml: p.volume_ml ?? 0,
+  variant_group: p.variant_group ?? '',
+  variant_label: p.variant_label ?? '',
   seo_title: p.seo_title ?? '',
   meta_description: p.meta_description ?? '',
   batch_code: p.batch_code,
@@ -183,6 +192,8 @@ function toBody(v: FormValues, creating: boolean) {
     prohibited_surfaces: v.prohibited_surfaces.trim(),
     safety_notes: v.safety_notes.trim(),
     volume_ml: Number.isFinite(Number(v.volume_ml)) && Number(v.volume_ml) >= 0 ? Math.trunc(Number(v.volume_ml)) : 0,
+    variant_group: v.variant_group.trim(),
+    variant_label: v.variant_label.trim(),
     seo_title: v.seo_title.trim(),
     meta_description: v.meta_description.trim(),
     batch_code: v.batch_code.trim(),
@@ -241,6 +252,27 @@ function ProductForm({ product }: { product?: ProductDetail }) {
 
   const imageUrl = watch('image_url');
   const isCombo = watch('is_combo');
+  const skuVal = watch('sku');
+  const volumeVal = watch('volume_ml');
+  const unitVal = watch('unit');
+  const variantGroupsQuery = useQuery({
+    queryKey: ['/products', 'variant-groups'],
+    queryFn: () => apiFetch<{ items: Array<{ variant_group?: string }> }>('/products?page_size=100'),
+    staleTime: 60_000,
+  });
+  const existingVariantGroups = [
+    ...new Set(
+      (variantGroupsQuery.data?.items ?? [])
+        .map((it) => (it.variant_group ?? '').trim())
+        .filter(Boolean),
+    ),
+  ].sort();
+  const autoVariantLabel = formatVariantLabel({
+    sku: skuVal || product?.sku || 'SKU',
+    volume_ml: Number(volumeVal ?? 0),
+    is_combo: isCombo ? 1 : 0,
+    unit: unitVal,
+  });
   const showCost = can('costs.view') && product?.cost_avg_vnd !== undefined;
 
   return (
@@ -360,6 +392,38 @@ function ProductForm({ product }: { product?: ProductDetail }) {
                 step={1}
                 className={inputClass}
                 {...register('volume_ml', { valueAsNumber: true })}
+              />
+            </Field>
+            <Field
+              label="Nhóm phân loại (cùng dòng)"
+              htmlFor="p-variant-group"
+              error={errors.variant_group?.message}
+              hint="Các SKU chung nhóm (VD: CLEARWAY-GLASSPRO) sẽ hiện nút chuyển đổi Chai 500ml / Can 5L ngay trên trang sản phẩm."
+            >
+              <input
+                id="p-variant-group"
+                list="vk-variant-groups"
+                placeholder="VD: CLEARWAY-GLASSPRO"
+                className={inputClass}
+                {...register('variant_group')}
+              />
+              <datalist id="vk-variant-groups">
+                {existingVariantGroups.map((g) => (
+                  <option key={g} value={g} />
+                ))}
+              </datalist>
+            </Field>
+            <Field
+              label="Nhãn phân loại (hiện trên web)"
+              htmlFor="p-variant-label"
+              error={errors.variant_label?.message}
+              hint={`Để trống sẽ tự hiển thị "${autoVariantLabel}". VD: Chai 500ml hoặc Can 5L (Tặng bình xịt).`}
+            >
+              <input
+                id="p-variant-label"
+                placeholder={`Mặc định: ${autoVariantLabel}`}
+                className={inputClass}
+                {...register('variant_label')}
               />
             </Field>
             <Field label="Giá bán lẻ" htmlFor="p-price" required error={errors.price_vnd?.message}>

@@ -166,6 +166,8 @@ export const products: Product[] = [
     is_bestseller: 0,
     image_url: "/images/products/vk-clearway-glasspro-5l.jpg",
     volume_ml: 5000,
+    variant_group: "CLEARWAY-GLASSPRO",
+    variant_label: "Can 5L (Tặng bình xịt)",
     packaging: {
       type: "Can tiết kiệm 5L dùng ngay (Tặng kèm bình xịt 500ml)",
       capacity_ml: 5000,
@@ -232,6 +234,8 @@ export const products: Product[] = [
     is_bestseller: 1,
     image_url: "/images/products/vk-clearway-glasspro-500ml.jpg",
     volume_ml: 500,
+    variant_group: "CLEARWAY-GLASSPRO",
+    variant_label: "Chai 500ml",
     packaging: {
       type: "Chai xịt cầm tay tiện ích dùng ngay",
       capacity_ml: 500,
@@ -298,6 +302,8 @@ export const products: Product[] = [
     is_bestseller: 1,
     image_url: "/images/products/vk-bossman-descaler-500ml.jpg",
     volume_ml: 500,
+    variant_group: "BOSSMAN-DEGREASER-SET",
+    variant_label: "Tẩy cặn canxi 500ml",
     packaging: {
       type: "Chai xịt cầm tay dùng ngay",
       capacity_ml: 500,
@@ -496,6 +502,8 @@ export const products: Product[] = [
     is_bestseller: 1,
     image_url: "/images/products/vk-degreaser-500ml.jpg",
     volume_ml: 500,
+    variant_group: "BOSSMAN-DEGREASER-SET",
+    variant_label: "Tẩy dầu mỡ 500ml",
     packaging: {
       type: "Chai xịt tạo bọt bám dính (Foam Trigger Sprayer)",
       capacity_ml: 500,
@@ -569,6 +577,8 @@ export const products: Product[] = [
     bom_skus: ["VK-BOSSMAN-DESCALER-500ML", "VK-DEGREASER-500ML"],
     image_url: "/images/products/vk-combo-bossman-vkinno-500ml.jpg",
     volume_ml: 1000,
+    variant_group: "BOSSMAN-DEGREASER-SET",
+    variant_label: "Combo 2 chai (Tiết kiệm)",
     packaging: {
       type: "Bộ đôi tiết kiệm 2 chai 500ml (Tiết kiệm 9.000đ so với mua lẻ 154.000đ)",
       capacity_ml: 1000,

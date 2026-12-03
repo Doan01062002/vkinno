@@ -26,6 +26,7 @@ const schema = "__VK_SCHEMA__" as unknown as Record<string, unknown>;
   };
   let activeCatId = /^\d+$/.test(rawCatParam) ? parseInt(rawCatParam, 10) : 0;
   let activeCatName = LEGACY_CAT_NAMES[rawCatParam] || (activeCatId === 0 ? rawCatParam.toLowerCase() : "");
+  let activeVol = (urlParams.get("quy-cach") || urlParams.get("volume") || "").toLowerCase().trim();
   const searchQuery = (urlParams.get("search") || urlParams.get("q") || "").toLowerCase().trim();
 
   const searchInput = document.getElementById("sidebar-search-input") as HTMLInputElement | null;
@@ -40,6 +41,7 @@ const schema = "__VK_SCHEMA__" as unknown as Record<string, unknown>;
   const grid = document.getElementById("products-catalog-grid");
   const items = document.querySelectorAll<HTMLElement>(".store-product-item");
   const catButtons = document.querySelectorAll<HTMLButtonElement>(".cat-filter-btn");
+  const volButtons = document.querySelectorAll<HTMLButtonElement>(".vol-filter-btn");
 
   const mobileDrawer = document.getElementById("mobile-filter-drawer");
   const mobileContent = document.getElementById("mobile-filter-content");
@@ -52,6 +54,7 @@ const schema = "__VK_SCHEMA__" as unknown as Record<string, unknown>;
   const mobilePriceMin = document.getElementById("mobile-price-min") as HTMLInputElement | null;
   const mobilePriceMax = document.getElementById("mobile-price-max") as HTMLInputElement | null;
   const mobileCatButtons = document.querySelectorAll<HTMLButtonElement>(".mobile-cat-btn");
+  const mobileVolButtons = document.querySelectorAll<HTMLButtonElement>(".mobile-vol-btn");
 
   if (searchQuery && searchInput) searchInput.value = searchQuery;
   if (searchQuery && mobileSearchInput) mobileSearchInput.value = searchQuery;
@@ -70,15 +73,17 @@ const schema = "__VK_SCHEMA__" as unknown as Record<string, unknown>;
       const itPrice = parseFloat(item.dataset.price || "0");
       const itName = item.dataset.name || "";
       const itSku = item.dataset.sku || "";
+      const itVol = (item.dataset.volumeBucket || "").toLowerCase();
 
       const matchCat =
         (!activeCatName && activeCatId === 0) ||
         (activeCatName ? catName === activeCatName : catId === activeCatId);
+      const matchVol = !activeVol || itVol === activeVol;
       const matchBrand = !brand || itBrand === brand;
       const matchPrice = itPrice >= minP && itPrice <= maxP;
       const matchQuery = !query || itName.includes(query) || itSku.includes(query) || catName.includes(query);
 
-      if (matchCat && matchBrand && matchPrice && matchQuery) {
+      if (matchCat && matchVol && matchBrand && matchPrice && matchQuery) {
         item.style.display = "";
         visibleCount++;
       } else {
@@ -127,9 +132,32 @@ const schema = "__VK_SCHEMA__" as unknown as Record<string, unknown>;
     const activeBadge = document.getElementById("active-cat-badge");
     let activeFilterCount = 0;
     if (activeCatId !== 0 || activeCatName) activeFilterCount++;
+    if (activeVol) activeFilterCount++;
     if (brand) activeFilterCount++;
     if (minP > 0 || maxP < 999999999) activeFilterCount++;
     if (query) activeFilterCount++;
+
+    volButtons.forEach((btn) => {
+      const bVol = (btn.dataset.volumeBucket || "").toLowerCase();
+      if (bVol === activeVol) {
+        btn.classList.add("bg-[#FFF7ED]", "text-[#9A3412]", "border-[#FF8A15]", "font-extrabold");
+        btn.classList.remove("bg-[#F8FAFC]", "text-[#475569]", "border-[#E2E8F0]");
+      } else {
+        btn.classList.remove("bg-[#FFF7ED]", "text-[#9A3412]", "border-[#FF8A15]", "font-extrabold");
+        btn.classList.add("bg-[#F8FAFC]", "text-[#475569]", "border-[#E2E8F0]");
+      }
+    });
+
+    mobileVolButtons.forEach((btn) => {
+      const bVol = (btn.dataset.volumeBucket || "").toLowerCase();
+      if (bVol === activeVol) {
+        btn.classList.add("bg-[#FFF7ED]", "text-[#9A3412]", "border-[#FF8A15]", "font-extrabold");
+        btn.classList.remove("bg-[#F8FAFC]", "text-[#475569]", "border-[#E2E8F0]");
+      } else {
+        btn.classList.remove("bg-[#FFF7ED]", "text-[#9A3412]", "border-[#FF8A15]", "font-extrabold");
+        btn.classList.add("bg-[#F8FAFC]", "text-[#475569]", "border-[#E2E8F0]");
+      }
+    });
 
     if (activeBadge) {
       if (activeFilterCount > 0) {
@@ -149,6 +177,13 @@ const schema = "__VK_SCHEMA__" as unknown as Record<string, unknown>;
     });
   });
 
+  volButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeVol = (btn.dataset.volumeBucket || "").toLowerCase();
+      applyFilters();
+    });
+  });
+
   searchInput?.addEventListener("input", applyFilters);
   document.getElementById("sidebar-search-btn")?.addEventListener("click", applyFilters);
   brandSelect?.addEventListener("change", applyFilters);
@@ -157,6 +192,7 @@ const schema = "__VK_SCHEMA__" as unknown as Record<string, unknown>;
   resetBtn?.addEventListener("click", () => {
     activeCatId = 0;
     activeCatName = "";
+    activeVol = "";
     if (searchInput) searchInput.value = "";
     if (brandSelect) brandSelect.value = "";
     if (priceMin) priceMin.value = "";
@@ -216,6 +252,14 @@ const schema = "__VK_SCHEMA__" as unknown as Record<string, unknown>;
     });
   });
 
+  mobileVolButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeVol = (btn.dataset.volumeBucket || "").toLowerCase();
+      applyFilters();
+      closeMobileFilter();
+    });
+  });
+
   mobileSearchInput?.addEventListener("input", () => {
     if (searchInput) searchInput.value = mobileSearchInput.value;
     applyFilters();
@@ -236,6 +280,7 @@ const schema = "__VK_SCHEMA__" as unknown as Record<string, unknown>;
   mobileReset?.addEventListener("click", () => {
     activeCatId = 0;
     activeCatName = "";
+    activeVol = "";
     if (searchInput) searchInput.value = "";
     if (mobileSearchInput) mobileSearchInput.value = "";
     if (brandSelect) brandSelect.value = "";

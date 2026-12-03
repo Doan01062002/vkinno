@@ -3,6 +3,7 @@
 import { formatVndShort, pageSeo, productSeo } from '../src/data/seo';
 import { SITE_CONFIG } from '../src/data/siteConfig';
 import { svg } from '../src/shared/icons';
+import { VOLUME_BUCKET_LABELS, VOLUME_BUCKET_ORDER, formatVariantLabel, getVolumeBucket, sortVariants, type VolumeBucket } from '../src/shared/variants';
 import { readPublicSiteConfig } from './lib/site-config';
 import type { Env } from './lib/env';
 import { esc, jsonForScript } from './blog/html';
@@ -101,18 +102,29 @@ function renderProductCard(p: ResolvedCatalogProduct): string {
 </article>`;
 }
 
-function renderCatalogBody(
+export function renderCatalogBody(
   activeProducts: ResolvedCatalogProduct[],
   freeshipThreshold: number,
 ): string {
   const catMap = new Map<string, { id: number; name: string; count: number }>();
+  const volMap = new Map<VolumeBucket, number>();
   for (const p of activeProducts) {
     const name = p.category_name;
     const prev = catMap.get(name);
     if (prev) prev.count += 1;
     else catMap.set(name, { id: categoryIdFromName(name, catMap.size + 1), name, count: 1 });
+    const bucket = getVolumeBucket(p);
+    volMap.set(bucket, (volMap.get(bucket) ?? 0) + 1);
   }
   const categories = [{ id: 0, name: 'Tất cả sản phẩm', count: activeProducts.length }, ...catMap.values()];
+  const volumeOptions = [
+    { key: '', label: 'Tất cả', count: activeProducts.length },
+    ...VOLUME_BUCKET_ORDER.filter((b) => (volMap.get(b) ?? 0) > 0).map((b) => ({
+      key: b,
+      label: VOLUME_BUCKET_LABELS[b],
+      count: volMap.get(b) ?? 0,
+    })),
+  ];
   const brands = [...new Set(activeProducts.map((p) => p.brand).filter(Boolean))];
 
   const catListDesktop = categories
@@ -143,9 +155,35 @@ function renderCatalogBody(
 
   const brandOptions = [`<option value="">Tất cả nhãn hiệu</option>`, ...brands.map((b) => `<option value="${esc(b)}">${esc(b)}</option>`)].join('');
 
+  const volListDesktop = volumeOptions
+    .map(
+      (v) => `<button type="button" class="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-xl border text-xs transition-colors cursor-pointer vol-filter-btn ${
+        v.key === ''
+          ? 'bg-[#FFF7ED] text-[#9A3412] border-[#FF8A15] font-extrabold'
+          : 'bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] font-bold hover:border-[#CBD5E1] hover:text-[#0F172A]'
+      }" data-volume-bucket="${esc(v.key)}">
+        <span>${esc(v.label)}</span>
+        <span class="text-[11px] opacity-75 tabular-nums">(${v.count})</span>
+      </button>`,
+    )
+    .join('');
+
+  const volListMobile = volumeOptions
+    .map(
+      (v) => `<button type="button" class="inline-flex items-center gap-1.5 min-h-[44px] px-3 py-2 rounded-xl border text-xs transition-colors cursor-pointer mobile-vol-btn ${
+        v.key === ''
+          ? 'bg-[#FFF7ED] text-[#9A3412] border-[#FF8A15] font-extrabold'
+          : 'bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] font-bold'
+      }" data-volume-bucket="${esc(v.key)}">
+        <span>${esc(v.label)}</span>
+        <span class="text-[11px] opacity-75 tabular-nums">(${v.count})</span>
+      </button>`,
+    )
+    .join('');
+
   const gridItems = activeProducts
     .map(
-      (p) => `<div class="store-product-item" data-category="${p.category_id}" data-category-name="${esc(p.category_name.toLowerCase())}" data-brand="${esc(p.brand)}" data-price="${p.price_vnd}" data-name="${esc(p.name.toLowerCase())}" data-sku="${esc(p.sku.toLowerCase())}">
+      (p) => `<div class="store-product-item" data-category="${p.category_id}" data-category-name="${esc(p.category_name.toLowerCase())}" data-volume-bucket="${esc(getVolumeBucket(p))}" data-brand="${esc(p.brand)}" data-price="${p.price_vnd}" data-name="${esc(p.name.toLowerCase())}" data-sku="${esc(p.sku.toLowerCase())}">
         ${renderProductCard(p)}
       </div>`,
     )
@@ -177,6 +215,11 @@ function renderCatalogBody(
       <div class="bg-white p-5 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-3">
         <h2 class="text-xs font-extrabold uppercase tracking-wider text-[#0F172A] font-montserrat">DANH MỤC</h2>
         <ul class="space-y-1.5 text-xs font-bold" id="category-filter-list">${catListDesktop}</ul>
+      </div>
+
+      <div class="bg-white p-5 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-3">
+        <h2 class="text-xs font-extrabold uppercase tracking-wider text-[#0F172A] font-montserrat">QUY CÁCH / DUNG TÍCH</h2>
+        <div class="flex flex-wrap gap-2" id="volume-filter-list">${volListDesktop}</div>
       </div>
 
       <div class="bg-white p-5 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-3">
@@ -243,6 +286,10 @@ function renderCatalogBody(
           <ul class="space-y-0.5 text-sm font-semibold text-[#475569]">${catListMobile}</ul>
         </div>
         <div class="space-y-2">
+          <h4 class="text-xs font-extrabold text-[#0F172A] uppercase tracking-wider pb-1 border-b border-[#E2E8F0]">Quy cách / Dung tích</h4>
+          <div class="flex flex-wrap gap-2" id="mobile-volume-filter-list">${volListMobile}</div>
+        </div>
+        <div class="space-y-2">
           <label for="mobile-filter-brand" class="block text-xs font-extrabold text-[#0F172A] uppercase tracking-wider pb-1 border-b border-[#E2E8F0]">Nhãn hiệu</label>
           <select id="mobile-filter-brand" class="w-full text-base font-semibold p-2.5 border border-[#CBD5E1] rounded-xl bg-[#F8FAFC] focus:outline-none focus:border-[#1E2B6B]">${brandOptions}</select>
         </div>
@@ -296,12 +343,64 @@ function renderDemoVideoSection(v: NonNullable<ResolvedCatalogProduct['demo_vide
 </section>`;
 }
 
-function renderDetailBody(
+function renderVariantSelector(
+  product: ResolvedCatalogProduct,
+  catalogProducts: ResolvedCatalogProduct[],
+): string {
+  const group = (product.variant_group || '').trim();
+  if (!group) return '';
+  const map = new Map<string, ResolvedCatalogProduct>();
+  map.set(product.sku, product);
+  for (const candidate of catalogProducts) {
+    if ((candidate.variant_group || '').trim() === group) {
+      map.set(candidate.sku, candidate);
+    }
+  }
+  const siblings = sortVariants([...map.values()]);
+  if (siblings.length <= 1) return '';
+
+  const pills = siblings
+    .map((v) => {
+      const isCurrent = v.sku === product.sku;
+      const label = formatVariantLabel(v);
+      const outOfStock = v.is_active === 0 || v.available_stock <= 0;
+      return `<a href="/san-pham/${esc(v.slug)}" data-variant-sku="${esc(v.sku)}" ${
+        isCurrent ? 'aria-current="page"' : ''
+      } class="min-h-[44px] px-3.5 py-2 rounded-xl border-2 transition-all flex flex-col justify-center ${
+        isCurrent
+          ? 'border-[#FF8A15] bg-[#FFF7ED] text-[#9A3412] shadow-xs'
+          : 'border-[#E2E8F0] bg-white hover:border-[#1E2B6B] text-[#0F172A]'
+      } ${outOfStock && !isCurrent ? 'opacity-75' : ''}">
+        <span class="text-xs font-extrabold leading-tight flex items-center gap-1.5">
+          <span>${esc(label)}</span>
+          ${outOfStock ? '<span class="text-[10px] font-bold text-[#64748B]">(Hết hàng)</span>' : ''}
+        </span>
+        <span class="text-xs font-bold tabular-nums ${isCurrent ? 'text-[#C81E1E]' : 'text-[#475569]'}">${esc(vnd(v.price_vnd))}</span>
+      </a>`;
+    })
+    .join('');
+
+  return `<div class="space-y-2.5" data-variant-selector data-variant-group="${esc(group)}">
+    <div class="flex items-center justify-between gap-2 text-xs font-extrabold uppercase tracking-wider text-[#0F172A]">
+      <span>Phân loại quy cách:</span>
+      <span class="text-[#1E2B6B] normal-case font-bold">${esc(formatVariantLabel(product))}</span>
+    </div>
+    <div class="flex flex-wrap gap-2.5">${pills}</div>
+  </div>`;
+}
+
+export function renderDetailBody(
   product: ResolvedCatalogProduct,
   related: ResolvedCatalogProduct[],
   freeshipThreshold: number,
   flatShipping: number,
+  catalogProducts: ResolvedCatalogProduct[] = [],
 ): string {
+  const specBadgeText =
+    product.volume_ml > 0 || product.is_combo === 1 || product.variant_label
+      ? formatVariantLabel(product)
+      : '';
+  const variantSelectorHtml = renderVariantSelector(product, catalogProducts);
   const disc = discountPct(product);
   const isBulk5L = product.volume_ml >= 5000;
   const inactive = product.is_active === 0;
@@ -362,11 +461,14 @@ function renderDetailBody(
           <span class="text-xs font-extrabold text-[#A84B00] bg-[#FFF7ED] border border-[#FED7AA] px-2.5 py-1 rounded-full uppercase tracking-wider">${esc(product.brand)}</span>
           <span class="text-xs font-bold text-[#475569] bg-[#F1F5F9] px-2.5 py-1 rounded-full tabular-nums">Mã: ${esc(product.sku)}</span>
           <span class="text-xs font-bold text-[#1E2B6B] bg-[#EEF2FF] px-2.5 py-1 rounded-full">${esc(product.category_name)}</span>
+          ${specBadgeText ? `<span class="text-xs font-bold text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] px-2.5 py-1 rounded-full" data-spec-badge>${esc(specBadgeText)}</span>` : ''}
         </div>
 
         <h1 class="text-xl sm:text-2xl font-extrabold text-[#0F172A] leading-snug font-montserrat">${esc(product.name)}</h1>
 
         ${product.short_description ? `<p class="text-sm text-[#475569] leading-relaxed">${esc(product.short_description)}</p>` : ''}
+
+        ${variantSelectorHtml}
 
         <div class="p-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl flex flex-wrap items-baseline gap-3">
           <span class="text-2xl sm:text-3xl font-black text-[#C81E1E] font-montserrat tabular-nums" data-live-price="${esc(product.sku)}">${esc(vnd(product.price_vnd))}</span>
@@ -696,7 +798,8 @@ export async function handleProductsPublic(request: Request, env: Env, url: URL,
       return notFound(env, url);
     }
 
-    const activeOthers = products.filter((p) => p.is_active === 1 && p.sku !== product.sku);
+    const activeCatalog = products.filter((p) => p.is_active === 1);
+    const activeOthers = activeCatalog.filter((p) => p.sku !== product.sku);
     const sameCat = activeOthers.filter((p) => p.category_name === product.category_name);
     const related = [...sameCat, ...activeOthers.filter((p) => p.category_name !== product.category_name)].slice(0, 4);
 
@@ -729,7 +832,7 @@ export async function handleProductsPublic(request: Request, env: Env, url: URL,
       canonical: `${SITE_URL}/san-pham/${product.slug}`,
       image: product.image_url,
       schema: productSchema,
-      body: renderDetailBody(product, related, siteConfig.freeship_threshold_vnd, siteConfig.flat_shipping_fee_vnd),
+      body: renderDetailBody(product, related, siteConfig.freeship_threshold_vnd, siteConfig.flat_shipping_fee_vnd, activeCatalog),
       robots: product.is_active === 0 ? 'noindex, nofollow' : undefined,
     });
     const headers: Record<string, string> = { ...HTML_HEADERS };

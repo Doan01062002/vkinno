@@ -6,6 +6,7 @@ import Icon from "../../components/Icon.astro";
 import { productSeo } from "../../data/seo";
 import { products } from "../../data/products";
 import { SITE_CONFIG } from "../../data/siteConfig";
+import { formatVariantLabel, sortVariants } from "../../shared/variants";
 import DemoVideo from "../../components/DemoVideo.astro";
 
 export function getStaticPaths() {
@@ -31,6 +32,14 @@ if (relatedProducts.length < 4) {
 
 const gallery = [product.image_url, ...(product.gallery || [])];
 const isBulk5L = (product.volume_ml || 0) >= 5000;
+const variantGroup = (product.variant_group || "").trim();
+const variantSiblings = variantGroup
+  ? sortVariants(products.filter((p) => (p.variant_group || "").trim() === variantGroup))
+  : [];
+const specBadgeText =
+  (product.volume_ml || 0) > 0 || product.is_combo || product.variant_label
+    ? formatVariantLabel(product)
+    : "";
 const discountPct =
   product.listed_price_vnd && product.listed_price_vnd > product.price_vnd
     ? Math.round(((product.listed_price_vnd - product.price_vnd) / product.listed_price_vnd) * 100)
@@ -138,6 +147,11 @@ const productSchema = {
             <span class="text-xs font-bold text-[#475569] bg-[#F1F5F9] px-2.5 py-1 rounded-full tabular-nums">
               Mã: {product.sku}
             </span>
+            {specBadgeText && (
+              <span class="text-xs font-bold text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] px-2.5 py-1 rounded-full" data-spec-badge>
+                {specBadgeText}
+              </span>
+            )}
           </div>
 
           <h1 class="text-xl sm:text-2xl font-extrabold text-[#0F172A] leading-snug font-montserrat">
@@ -148,6 +162,37 @@ const productSchema = {
             <p class="text-sm text-[#475569] leading-relaxed">
               {product.short_description}
             </p>
+          )}
+
+          {variantSiblings.length > 1 && (
+            <div class="space-y-2.5" data-variant-selector data-variant-group={variantGroup}>
+              <div class="flex items-center justify-between gap-2 text-xs font-extrabold uppercase tracking-wider text-[#0F172A]">
+                <span>Phân loại quy cách:</span>
+                <span class="text-[#1E2B6B] normal-case font-bold">{formatVariantLabel(product)}</span>
+              </div>
+              <div class="flex flex-wrap gap-2.5">
+                {variantSiblings.map((v) => {
+                  const isCurrent = v.sku === product.sku;
+                  return (
+                    <a
+                      href={`/san-pham/${v.slug}`}
+                      data-variant-sku={v.sku}
+                      aria-current={isCurrent ? "page" : undefined}
+                      class={`min-h-[44px] px-3.5 py-2 rounded-xl border-2 transition-all flex flex-col justify-center ${
+                        isCurrent
+                          ? "border-[#FF8A15] bg-[#FFF7ED] text-[#9A3412] shadow-xs"
+                          : "border-[#E2E8F0] bg-white hover:border-[#1E2B6B] text-[#0F172A]"
+                      }`}
+                    >
+                      <span class="text-xs font-extrabold leading-tight">{formatVariantLabel(v)}</span>
+                      <span class={`text-xs font-bold tabular-nums ${isCurrent ? "text-[#C81E1E]" : "text-[#475569]"}`}>
+                        {v.price_vnd.toLocaleString("vi-VN")} ₫
+                      </span>
+                    </a>
+                  );
+                })}
+              </div>
+            </div>
           )}
 
           <!-- Price Block -->

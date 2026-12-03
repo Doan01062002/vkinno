@@ -23,6 +23,8 @@ const WEB_META_KEYS = new Set([
   'prohibited_surfaces',
   'safety_notes',
   'volume_ml',
+  'variant_group',
+  'variant_label',
   'seo_title',
   'meta_description',
 ]);
@@ -44,13 +46,15 @@ interface ProductRow {
   prohibited_surfaces?: string;
   safety_notes?: string;
   volume_ml?: number;
+  variant_group?: string;
+  variant_label?: string;
   seo_title?: string;
   meta_description?: string;
 }
 
 const PRODUCT_META_JOIN = `
   SELECT p.*, m.brand, m.short_description, m.dwell_time_note, m.prohibited_surfaces,
-         m.safety_notes, m.volume_ml, m.seo_title, m.meta_description
+         m.safety_notes, m.volume_ml, m.variant_group, m.variant_label, m.seo_title, m.meta_description
   FROM products p LEFT JOIN product_web_meta m ON m.sku = p.sku
 `;
 
@@ -64,6 +68,8 @@ function withMetaDefaults<T extends Partial<ProductRow> & { sku: string }>(row: 
     prohibited_surfaces: row.prohibited_surfaces ?? '',
     safety_notes: row.safety_notes ?? '',
     volume_ml: row.volume_ml ?? 0,
+    variant_group: row.variant_group ?? '',
+    variant_label: row.variant_label ?? '',
     seo_title: row.seo_title ?? '',
     meta_description: row.meta_description ?? '',
   };
@@ -72,8 +78,8 @@ function withMetaDefaults<T extends Partial<ProductRow> & { sku: string }>(row: 
 function upsertWebMetaStmt(db: D1Database, sku: string, meta: Record<string, unknown>): D1PreparedStatement {
   return db
     .prepare(
-      `INSERT INTO product_web_meta (sku, brand, short_description, dwell_time_note, prohibited_surfaces, safety_notes, volume_ml, seo_title, meta_description, updated_at)
-       VALUES (?1, COALESCE(?2, 'VKINNO'), COALESCE(?3, ''), COALESCE(?4, ''), COALESCE(?5, ''), COALESCE(?6, ''), COALESCE(?7, 0), COALESCE(?8, ''), COALESCE(?9, ''), datetime('now'))
+      `INSERT INTO product_web_meta (sku, brand, short_description, dwell_time_note, prohibited_surfaces, safety_notes, volume_ml, variant_group, variant_label, seo_title, meta_description, updated_at)
+       VALUES (?1, COALESCE(?2, 'VKINNO'), COALESCE(?3, ''), COALESCE(?4, ''), COALESCE(?5, ''), COALESCE(?6, ''), COALESCE(?7, 0), COALESCE(?10, ''), COALESCE(?11, ''), COALESCE(?8, ''), COALESCE(?9, ''), datetime('now'))
        ON CONFLICT(sku) DO UPDATE SET
          brand = COALESCE(?2, product_web_meta.brand),
          short_description = COALESCE(?3, product_web_meta.short_description),
@@ -81,6 +87,8 @@ function upsertWebMetaStmt(db: D1Database, sku: string, meta: Record<string, unk
          prohibited_surfaces = COALESCE(?5, product_web_meta.prohibited_surfaces),
          safety_notes = COALESCE(?6, product_web_meta.safety_notes),
          volume_ml = COALESCE(?7, product_web_meta.volume_ml),
+         variant_group = COALESCE(?10, product_web_meta.variant_group),
+         variant_label = COALESCE(?11, product_web_meta.variant_label),
          seo_title = COALESCE(?8, product_web_meta.seo_title),
          meta_description = COALESCE(?9, product_web_meta.meta_description),
          updated_at = datetime('now')`,
@@ -95,6 +103,8 @@ function upsertWebMetaStmt(db: D1Database, sku: string, meta: Record<string, unk
       meta.volume_ml ?? null,
       meta.seo_title ?? null,
       meta.meta_description ?? null,
+      meta.variant_group ?? null,
+      meta.variant_label ?? null,
     );
 }
 

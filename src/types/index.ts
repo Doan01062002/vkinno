@@ -51,6 +51,8 @@ export interface Product {
   description?: string;
   benefits?: string[];
   volume_ml: number;
+  variant_group?: string;
+  variant_label?: string;
   packaging: Packaging;
   ingredients: string[];
   biochemical_features: BiochemicalFeatures;

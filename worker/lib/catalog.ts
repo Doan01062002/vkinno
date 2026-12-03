@@ -39,6 +39,8 @@ export interface RawDbProductRow {
   prohibited_surfaces?: string | null;
   safety_notes?: string | null;
   volume_ml?: number | null;
+  variant_group?: string | null;
+  variant_label?: string | null;
   seo_title?: string | null;
   meta_description?: string | null;
 }
@@ -83,6 +85,8 @@ export interface ResolvedCatalogProduct {
   prohibited_surfaces: string;
   safety_notes: string;
   volume_ml: number;
+  variant_group: string;
+  variant_label: string;
   seo_title: string;
   meta_description: string;
   ingredients: string[];
@@ -147,7 +151,7 @@ export const RESOLVED_PRODUCT_SELECT = `
          p.shelf_zone, p.shelf_label, p.batch_code, p.expiry_date, p.image_url, p.gallery_json,
          p.description, p.updated_at,
          m.brand, m.short_description, m.dwell_time_note, m.prohibited_surfaces, m.safety_notes,
-         m.volume_ml, m.seo_title, m.meta_description
+         m.volume_ml, m.variant_group, m.variant_label, m.seo_title, m.meta_description
   FROM products p
   LEFT JOIN product_web_meta m ON m.sku = p.sku
 `;
@@ -262,6 +266,8 @@ export async function loadResolvedCatalog(db: D1Database): Promise<{
       prohibited_surfaces: (r.prohibited_surfaces || '').trim() || sp?.prohibited_surfaces || '',
       safety_notes: (r.safety_notes || '').trim() || (typeof sp?.safety_notes === 'string' ? sp.safety_notes : ''),
       volume_ml: Number(r.volume_ml && r.volume_ml > 0 ? r.volume_ml : sp?.volume_ml ?? 0),
+      variant_group: (r.variant_group || '').trim(),
+      variant_label: (r.variant_label || '').trim(),
       seo_title: (r.seo_title || '').trim() || sp?.seo_title || '',
       meta_description: (r.meta_description || '').trim() || sp?.meta_description || '',
       ingredients: sp?.ingredients ?? [],

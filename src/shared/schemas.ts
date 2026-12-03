@@ -100,6 +100,8 @@ export const productInput = z.object({
   prohibited_surfaces: z.string().trim().max(1500).default(''),
   safety_notes: z.string().trim().max(1500).default(''),
   volume_ml: z.number().int().nonnegative().default(0),
+  variant_group: z.string().trim().max(80).default(''),
+  variant_label: z.string().trim().max(80).default(''),
   seo_title: z.string().trim().max(160).default(''),
   meta_description: z.string().trim().max(320).default(''),
   batch_code: z.string().trim().max(64).default(''),

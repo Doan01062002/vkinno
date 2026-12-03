@@ -166,6 +166,8 @@ async function loadCatalogWithBom(db: D1Database) {
     short_description: p.short_description,
     description: p.description,
     volume_ml: p.volume_ml,
+    variant_group: p.variant_group,
+    variant_label: p.variant_label,
     updated_at: p.updated_at,
     available_stock: p.available_stock,
     bom_components: p.bom_components,
