@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ArrowLeft, Bot, CheckCircle2, ExternalLink, Pin, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Bot, CheckCircle2, ExternalLink, Loader2, Pin, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { Button, buttonClass } from '../components/Button';
@@ -90,6 +90,7 @@ export function BlogPostEdit() {
   const [forceAsk, setForceAsk] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [confirmAction, setConfirmAction] = useState<'publish' | 'archive' | 'rewrite' | 'genImage' | null>(null);
+  const [rewriteFeedback, setRewriteFeedback] = useState<{ ok: boolean; text: string; at: string } | null>(null);
   const [tab, setTab] = useState<'edit' | 'preview'>('edit');
 
   useEffect(() => {
@@ -156,20 +157,29 @@ export function BlogPostEdit() {
   });
 
   const rewrite = useMutation({
-    mutationFn: () =>
-      apiFetch<PostDetail & { result?: { status: string; message: string } }>(`/blog/posts/${id}/rewrite`, {
+    mutationFn: async () => {
+      if (dirty && form) await apiFetch(`/blog/posts/${id}`, { method: 'PUT', json: form });
+      return apiFetch<PostDetail & { result?: { status: string; message: string } }>(`/blog/posts/${id}/rewrite`, {
         method: 'POST',
         json: {},
-      }),
+      });
+    },
     onSuccess: (updated) => {
       qc.setQueryData(key, updated);
       setForm(toForm(updated));
       invalidate();
-      if (updated.result?.status === 'ok') toast.success(updated.result.message);
-      else toast.error(updated.result?.message || 'Đã thử viết lại nhưng bài vẫn còn lỗi chặn.');
+      const at = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      const ok = updated.result?.status === 'ok';
+      const msg = updated.result?.message || (ok ? 'Đã viết lại đạt chuẩn.' : 'Đã thử viết lại nhưng bài vẫn còn lỗi chặn.');
+      setRewriteFeedback({ ok, text: msg, at });
+      if (ok) toast.success(msg);
+      else toast.error(msg);
     },
-    onError: (e) => toast.error(e),
-    onSettled: () => setConfirmAction(null),
+    onError: (e) => {
+      const at = new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      setRewriteFeedback({ ok: false, text: errorMessage(e), at });
+      toast.error(e);
+    },
   });
 
   if (post.isLoading || (!form && !post.isError)) return <p className="text-sm text-muted">Đang tải…</p>;
@@ -183,7 +193,7 @@ export function BlogPostEdit() {
   const p = post.data;
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm({ ...form, [k]: v });
   const previewUrl = `/cam-nang/${p.slug}${p.status === 'published' ? '' : '?xem-truoc=1'}`;
-  const busy = save.isPending || setStatus.isPending || rewrite.isPending;
+  const busy = save.isPending || setStatus.isPending || genImage.isPending || rewrite.isPending;
 
   return (
     <>
@@ -214,7 +224,7 @@ export function BlogPostEdit() {
               <ExternalLink size={16} aria-hidden /> {p.status === 'published' ? 'Xem trên web' : 'Xem trước'}
             </a>
             {p.status === 'published' ? (
-              <Button variant="secondary" onClick={() => setConfirmAction('archive')} loading={setStatus.isPending}>
+              <Button variant="secondary" onClick={() => setConfirmAction('archive')} loading={setStatus.isPending} disabled={busy}>
                 Gỡ khỏi web
               </Button>
             ) : (
@@ -225,6 +235,20 @@ export function BlogPostEdit() {
           </>
         }
       />
+
+      {rewrite.isPending && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="mb-4 flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/10 px-4 py-3 text-sm text-fg"
+        >
+          <Loader2 size={18} className="shrink-0 animate-spin text-primary" aria-hidden />
+          <div>
+            <p className="font-semibold text-primary">AI đang biên tập lại bài viết để đạt chuẩn SEO &amp; chất lượng…</p>
+            <p className="text-xs text-muted">Thường mất 15–60 giây. Nội dung và bảng kiểm tra sẽ tự cập nhật ngay khi hoàn tất, vui lòng giữ nguyên trang này.</p>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-[minmax(0,1fr)] gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <form
@@ -377,14 +401,31 @@ export function BlogPostEdit() {
                   ))}
                 </ul>
                 {p.status !== 'published' && (
-                  <div className="mt-3">
+                  <div className="mt-3 space-y-2">
                     <Button type="button" size="sm" variant="secondary" loading={rewrite.isPending} disabled={busy} onClick={() => setConfirmAction('rewrite')}>
-                      <Sparkles size={14} aria-hidden /> AI viết lại đạt chuẩn
+                      <Sparkles size={14} aria-hidden /> {rewrite.isPending ? 'Đang AI viết lại…' : 'AI viết lại đạt chuẩn'}
                     </Button>
-                    {rewrite.isPending && <p className="mt-1 text-xs text-muted">Đang nhờ AI biên tập lại bài cho đạt chuẩn SEO…</p>}
+                    {rewrite.isPending && (
+                      <div role="status" className="flex items-center gap-2 rounded-lg border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-primary">
+                        <Loader2 size={14} className="shrink-0 animate-spin" aria-hidden />
+                        <span>Đang nhờ Gemini biên tập lại bài cho đạt chuẩn SEO (15–60 giây)…</span>
+                      </div>
+                    )}
                   </div>
                 )}
               </>
+            )}
+            {!rewrite.isPending && rewriteFeedback && (
+              <div
+                role={rewriteFeedback.ok ? 'status' : 'alert'}
+                className={`mt-3 rounded-lg border px-3 py-2 text-xs ${
+                  rewriteFeedback.ok
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200'
+                    : 'border-danger/30 bg-danger/10 text-danger'
+                }`}
+              >
+                <strong>Lần AI viết lại lúc {rewriteFeedback.at}:</strong> {rewriteFeedback.text}
+              </div>
             )}
             {p.quality.warnings.length > 0 && (
               <ul className="mt-2 space-y-1.5">
@@ -408,8 +449,8 @@ export function BlogPostEdit() {
           <section className="space-y-3 rounded-xl border border-line bg-surface p-4">
             <h2 className="text-sm font-semibold text-fg">Ảnh & sản phẩm</h2>
             <ImageUploader value={form.image_url} onChange={(url) => set('image_url', url)} />
-            <Button type="button" variant="secondary" size="sm" loading={genImage.isPending} onClick={() => setConfirmAction('genImage')}>
-              <Sparkles size={14} aria-hidden /> Tạo ảnh bìa AI
+            <Button type="button" variant="secondary" size="sm" loading={genImage.isPending} disabled={busy} onClick={() => setConfirmAction('genImage')}>
+              <Sparkles size={14} aria-hidden /> {genImage.isPending ? 'Đang tạo ảnh bìa AI…' : 'Tạo ảnh bìa AI'}
             </Button>
             <Field label="Đường dẫn ảnh" htmlFor="bp-img">
               <input id="bp-img" className={inputClass} value={form.image_url} onChange={(e) => set('image_url', e.target.value)} />
@@ -486,8 +527,14 @@ export function BlogPostEdit() {
         onConfirm={() => {
           if (confirmAction === 'archive') setStatus.mutate({ status: 'archived' });
           else if (confirmAction === 'publish') setStatus.mutate({ status: 'published' });
-          else if (confirmAction === 'rewrite') rewrite.mutate();
-          else if (confirmAction === 'genImage') genImage.mutate();
+          else if (confirmAction === 'rewrite') {
+            setConfirmAction(null);
+            setRewriteFeedback(null);
+            rewrite.mutate();
+          } else if (confirmAction === 'genImage') {
+            setConfirmAction(null);
+            genImage.mutate();
+          }
         }}
         onCancel={() => setConfirmAction(null)}
       />

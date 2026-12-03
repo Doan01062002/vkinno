@@ -9,7 +9,7 @@ import { extractJson, GeminiError, generateCloudflareImage, generateImage, gener
 import { getGeminiKey } from './gemini-key';
 import { countWords, esc, sanitizeArticleHtml, slugify } from './html';
 import { scheduleIndexNow } from './indexnow';
-import { checkQuality, dedupeDuplicateProductLinks, stripInvisibleChars, unwrapExternalLinks } from './quality';
+import { BANNED_PHRASES, checkQuality, dedupeDuplicateProductLinks, stripInvisibleChars, unwrapExternalLinks } from './quality';
 import { BLOG_PATH, SITE_URL, postUrl } from './render';
 import { parseJsonArray, readBlogSettings } from './store';
 import { loadResolvedCatalog, type ResolvedCatalogProduct } from '../lib/catalog';
@@ -429,12 +429,45 @@ function isBetterDraft(next: DraftState, cur: DraftState): boolean {
   return next.report.warnings.length < cur.report.warnings.length || next.report.wordCount >= cur.report.wordCount;
 }
 
+function findBannedSnippets(state: DraftState): string[] {
+  const fields: { label: string; text: string }[] = [
+    { label: 'title', text: state.title },
+    { label: 'seo_title', text: state.seoTitle },
+    { label: 'meta_description', text: state.metaDesc },
+    { label: 'summary', text: state.summary },
+    { label: 'content_html', text: state.content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() },
+    { label: 'faq', text: state.faq.map((f) => `${f.q} ${f.a}`).join(' | ') },
+  ];
+  const out: string[] = [];
+  for (const phrase of BANNED_PHRASES) {
+    const needle = phrase.toLowerCase();
+    for (const f of fields) {
+      const lower = f.text.toLowerCase();
+      let pos = 0;
+      let count = 0;
+      while (count < 2) {
+        const idx = lower.indexOf(needle, pos);
+        if (idx === -1) break;
+        const start = Math.max(0, idx - 45);
+        const end = Math.min(f.text.length, idx + needle.length + 45);
+        const snippet = f.text.slice(start, end).trim();
+        out.push(`- CỤM TỪ CẤM "${phrase}" đang nằm tại ${f.label}: "...${snippet}..." → XÓA hoặc thay bằng diễn đạt trung tính.`);
+        pos = idx + needle.length;
+        count++;
+      }
+    }
+  }
+  return out;
+}
+
 function buildRevisePrompt(state: DraftState, primaryKw: string, escalated = false): string {
   const h2List = [...state.content.matchAll(/<h2[^>]*>([\s\S]*?)<\/h2>/gi)]
     .map((m, idx) => `  ${idx + 1}. <h2>${m[1].replace(/<[^>]+>/g, '').trim()}</h2>`)
     .join('\n');
+  const bannedSnippets = findBannedSnippets(state);
   const fixChecklist = [
     ...state.report.blocking.map((b) => `- LỖI CHẶN BẮT BUỘC SỬA: ${b}`),
+    ...bannedSnippets,
     ...state.report.warnings.map((w) => `- CẢNH BÁO SEO/GEO: ${w}`),
   ].join('\n');
   return [
@@ -448,9 +481,9 @@ function buildRevisePrompt(state: DraftState, primaryKw: string, escalated = fal
     'Yêu cầu bắt buộc khi sửa:',
     `- BẮT BUỘC sửa ít nhất 2 thẻ <h2> ở trên để chứa NGUYÊN VĂN cụm "${primaryKw}" (ví dụ đổi tiêu đề quy trình thành "<h2>Quy trình ${primaryKw} đúng chuẩn từng bước</h2>" và mục nguyên nhân/lựa chọn thành "<h2>Khi nào cần ${primaryKw} chuyên sâu</h2>").`,
     `- BẮT BUỘC đặt nguyên văn "${primaryKw}" trong: title, seo_title (≤ 60 ký tự), meta_description, câu đầu tiên của content_html, image_alt và 5–8 lần tự nhiên khắp bài viết.`,
-    `- Nếu bị báo từ cấm (như "vĩnh viễn", "100%", "tốt nhất"...), hãy thay thế bằng diễn đạt chuẩn kỹ thuật ("hư hỏng khó phục hồi", "làm sạch tối ưu") ở MỌI nơi (tiêu đề, tóm tắt, nội dung, FAQ).`,
+    `- Nếu bị báo từ cấm (như "vĩnh viễn", "100%", "tốt nhất"...), hãy sửa đúng các đoạn được chỉ ra ở trên bằng diễn đạt chuẩn kỹ thuật ("hư hỏng khó phục hồi", "tối ưu", "phù hợp nhất" → "phù hợp") ở MỌI nơi (tiêu đề, tóm tắt, nội dung, FAQ).`,
     `- Đảm bảo tổng độ dài content_html đạt 1.550–1.900 chữ bằng cách đào sâu nguyên lý, bảng so sánh, checklist kiểm tra, ví dụ thực tế từng bề mặt và lưu ý an toàn.`,
-    `- Mỗi URL /san-pham/... chỉ gắn link tối đa 1 lần trong bài; giữ nguyên cấu trúc JSON chuẩn (không trả markdown), giữ image_prompt / inline_images / related_skus.`,
+    `- Mỗi URL /san-pham/... chỉ gắn link tối đa 1 lần trong bài; giữ nguyên các thẻ <figure>...</figure> ảnh minh hoạ nếu đã có trong content_html, giữ nguyên cấu trúc JSON chuẩn (không trả markdown), giữ image_prompt / inline_images / related_skus.`,
     '',
     'BẢN NHÁP HIỆN TẠI (JSON):',
     JSON.stringify({
@@ -574,30 +607,33 @@ async function selfHealDraft(opts: {
     }
   }
 
-  // Nếu vẫn còn lỗi chặn sau vòng 2: leo thang sang model thay thế để sửa dứt điểm trước khi bỏ cuộc.
+  // Nếu vẫn còn lỗi chặn sau vòng 2: leo thang qua danh sách model dự phòng (tránh rụng khi 1 model lỗi 503).
   if (state.report.blocking.length > 0) {
-    const escalationModels = [...new Set([...FALLBACK_MODELS, opts.preferredModel])].filter((m) => m !== activeModel);
-    const targetModel = escalationModels[0] ?? activeModel;
-    try {
-      const r3 = await runSingleRevision({
-        apiKey: opts.apiKey,
-        model: targetModel,
-        system: opts.system,
-        state,
-        primaryKw: opts.primaryKw,
-        existingTitles: opts.existingTitles,
-        liveSlugSet: opts.liveSlugSet,
-        escalated: true,
-      });
-      if (r3) {
-        usage = addUsage(usage, r3.usage);
-        if (isBetterDraft(r3.next, state)) {
-          state = r3.next;
-          activeModel = targetModel;
+    const candidates = [...new Set([...FALLBACK_MODELS.filter((m) => m !== activeModel), opts.preferredModel, activeModel])];
+    for (const targetModel of candidates) {
+      try {
+        const r3 = await runSingleRevision({
+          apiKey: opts.apiKey,
+          model: targetModel,
+          system: opts.system,
+          state,
+          primaryKw: opts.primaryKw,
+          existingTitles: opts.existingTitles,
+          liveSlugSet: opts.liveSlugSet,
+          escalated: true,
+        });
+        if (r3) {
+          usage = addUsage(usage, r3.usage);
+          if (isBetterDraft(r3.next, state)) {
+            state = r3.next;
+            activeModel = targetModel;
+          }
         }
+        break;
+      } catch (e) {
+        console.warn(`[blog] Leo thang vòng 3 trên ${targetModel} thất bại:`, e instanceof Error ? e.message : e);
+        if (!isRetryableGeminiError(e)) break;
       }
-    } catch (e) {
-      console.warn('[blog] Leo thang vòng 3 thất bại:', e instanceof Error ? e.message : e);
     }
   }
 

@@ -80,7 +80,7 @@ function geminiOk(body: unknown, finishReason = 'STOP') {
 }
 
 /** Stub fetch: Gemini theo `handler`, Telegram ghi lại tin. */
-function stubFetch(handler: (body: Record<string, unknown>) => Response) {
+function stubFetch(handler: (body: Record<string, unknown>, url: string) => Response) {
   const telegram: string[] = [];
   const gemini: Record<string, unknown>[] = [];
   vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -92,7 +92,7 @@ function stubFetch(handler: (body: Record<string, unknown>) => Response) {
     if (url.includes('generativelanguage.googleapis.com')) {
       const body = JSON.parse(String(init?.body));
       gemini.push({ url, body, key: new Headers(init?.headers).get('x-goog-api-key') });
-      return handler(body);
+      return handler(body, url);
     }
     throw new Error(`fetch ngoài dự kiến: ${url}`);
   });
@@ -1024,6 +1024,46 @@ describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
     const rwData = (await rw.json()) as { data: { status: string; quality: { blocking: string[] }; result: { status: string } } };
     expect(rwData.data.result.status).toBe('ok');
     expect(rwData.data.status).toBe('review');
+    expect(rwData.data.quality.blocking).toEqual([]);
+  });
+
+  it('rewrite chỉ rõ đoạn chứa cụm từ cấm ("tốt nhất") và thử tiếp model dự phòng khi vòng 3 gặp lỗi 503', async () => {
+    const env = await blogEnv({ GEMINI_API_KEY: 'k' });
+    await env.DB.prepare("INSERT INTO app_settings (key, value) VALUES ('blog.image_enabled', '0')").run();
+    const admin = await createUser(env.DB, 'ADMIN');
+    const badSnippet = 'Khoang thao tác lý tưởng khoảng 40x40cm để kiểm soát độ ẩm tốt nhất khi lau.';
+    const base = article();
+    const badArticle = {
+      ...base,
+      content_html: `${base.content_html}<p>${badSnippet}</p>`,
+    };
+
+    stubFetch(() => geminiOk(badArticle));
+    const gen = await runBlogGeneration(env, 'manual');
+    const draftId = gen.post_id!;
+    await env.DB.prepare("UPDATE blog_posts SET ai_model = 'gemini-3.5-flash-lite' WHERE id = ?").bind(draftId).run();
+
+    const calls: { url: string; prompt: string }[] = [];
+    stubFetch((body, url) => {
+      const text = String((body.contents as Array<{ parts: Array<{ text: string }> }>)?.[0]?.parts?.[0]?.text ?? '');
+      calls.push({ url, prompt: text });
+      // Vòng 2 (gemini-3.5-flash-lite) giữ nguyên lỗi; vòng 3 thử model đầu (gemini-3.8-flash) trả 503; model kế tiếp sửa dứt điểm
+      if (calls.length === 1) return geminiOk(badArticle);
+      if (url.includes('gemini-3.8-flash')) {
+        return new Response(JSON.stringify({ error: { message: 'high demand' } }), { status: 503 });
+      }
+      return geminiOk({
+        ...badArticle,
+        content_html: badArticle.content_html.replace('kiểm soát độ ẩm tốt nhất', 'kiểm soát độ ẩm ổn định'),
+      });
+    });
+
+    const rw = await api(env, `/blog/posts/${draftId}/rewrite`, { method: 'POST', body: '{}' }, admin);
+    expect(rw.status).toBe(200);
+    const rwData = (await rw.json()) as { data: { status: string; quality: { blocking: string[] }; result: { status: string } } };
+    expect(calls[0].prompt).toContain('kiểm soát độ ẩm tốt nhất');
+    expect(calls.length).toBeGreaterThanOrEqual(3);
+    expect(rwData.data.result.status).toBe('ok');
     expect(rwData.data.quality.blocking).toEqual([]);
   });
 

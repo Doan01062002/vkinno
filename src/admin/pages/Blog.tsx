@@ -680,7 +680,10 @@ function AutoTab() {
         message={`Hệ thống sẽ lấy chủ đề ưu tiên cao nhất trong hàng đợi, gọi Gemini viết bài và tạo ảnh bìa AI (tốn 1 lượt bấm tay trong ngày, còn ${left}/${s.manual_runs_limit} lượt).`}
         confirmLabel="Viết bài ngay"
         busy={generate.isPending}
-        onConfirm={() => generate.mutate()}
+        onConfirm={() => {
+          setConfirmGenerate(false);
+          generate.mutate();
+        }}
         onCancel={() => setConfirmGenerate(false)}
       />
     </div>
