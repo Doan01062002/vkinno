@@ -12,8 +12,11 @@ function mockAssets(): Fetcher {
       if (url.pathname === '/vk-khung/san-pham-danh-sach/' || url.pathname === '/vk-khung/san-pham-chi-tiet/') {
         return new Response(SHELL, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       }
-      if (url.pathname === '/' || url.pathname === '/gioi-thieu') {
+      if (url.pathname === '/' || url.pathname === '/gioi-thieu' || url.pathname === '/bossman-creator/') {
         return new Response('<html><body>OK</body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+      }
+      if (url.pathname === '/google-verify.html') {
+        return new Response('google-site-verification: test', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       }
       if (url.pathname === '/quan-tri/') {
         return new Response('<html><body>ADMIN</body></html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
@@ -53,6 +56,15 @@ describe('Chuẩn hoá URL không dấu gạch chéo cuối & canonical SEO', ()
     const adminRes = await callWorker(new Request('https://vkinno.vn/quan-tri/'), env);
     expect(adminRes.status).toBe(200);
     expect(adminRes.headers.get('X-Robots-Tag')).toBe('noindex, nofollow');
+  });
+
+  it('chuyển hướng 301 đuôi .html không tồn tại (vd /bossman-creator.html) nhưng giữ tệp .html thật', async () => {
+    const htmlRedirect = await callWorker(new Request('https://vkinno.vn/bossman-creator.html'), env);
+    expect(htmlRedirect.status).toBe(301);
+    expect(htmlRedirect.headers.get('Location')).toBe('https://vkinno.vn/bossman-creator');
+
+    const realHtml = await callWorker(new Request('https://vkinno.vn/google-verify.html'), env);
+    expect(realHtml.status).toBe(200);
   });
 
   it('trang /san-pham gắn thẻ canonical không dấu / khớp sitemap-san-pham.xml', async () => {

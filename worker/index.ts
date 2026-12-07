@@ -364,7 +364,23 @@ export default {
       if (prodPage) return prodPage;
       const blog = await handleBlogPublic(request, env, url, path);
       if (blog) return blog;
-      return env.ASSETS.fetch(request);
+      const assetRes = await env.ASSETS.fetch(request);
+      if (
+        assetRes.status === 404 &&
+        (request.method === "GET" || request.method === "HEAD") &&
+        url.pathname.endsWith(".html") &&
+        url.pathname !== "/404.html"
+      ) {
+        const cleanPath = url.pathname.slice(0, -".html".length) || "/";
+        const probeUrl = new URL(cleanPath === "/" ? "/" : `${cleanPath}/`, url);
+        const probeRes = await env.ASSETS.fetch(new Request(probeUrl.toString(), { method: "HEAD" }));
+        if (probeRes.ok) {
+          const target = new URL(url.toString());
+          target.pathname = cleanPath;
+          return Response.redirect(target.toString(), 301);
+        }
+      }
+      return assetRes;
     }
 
     if (path === "/api/admin" || path.startsWith("/api/admin/")) {
