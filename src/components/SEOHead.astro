@@ -24,6 +24,19 @@ const {
   schema,
 } = Astro.props;
 
+const normalizeCanonical = (raw: string): string => {
+  if (raw.includes("__VK_")) return raw;
+  try {
+    const u = new URL(raw, SITE_CONFIG.siteUrl);
+    if (u.pathname.length > 1) u.pathname = u.pathname.replace(/\/+$/, "");
+    return u.toString();
+  } catch {
+    return raw;
+  }
+};
+
+const resolvedCanonicalUrl = normalizeCanonical(canonicalUrl);
+
 const robotsContent =
   robots ??
   (noindex
@@ -82,7 +95,7 @@ const adsId = SITE_CONFIG.googleAdsId;
 <link rel="icon" type="image/x-icon" href="/favicon.ico" />
 <meta name="theme-color" content="#1E2B6B" />
 
-<link rel="canonical" href={canonicalUrl} />
+<link rel="canonical" href={resolvedCanonicalUrl} />
 
 <title>{siteTitle}</title>
 <meta name="title" content={siteTitle} />
@@ -91,7 +104,7 @@ const adsId = SITE_CONFIG.googleAdsId;
 
 <!-- Open Graph / Zalo / Facebook (1200x630) -->
 <meta property="og:type" content={type} />
-<meta property="og:url" content={canonicalUrl} />
+<meta property="og:url" content={resolvedCanonicalUrl} />
 <meta property="og:title" content={siteTitle} />
 <meta property="og:description" content={description} />
 <meta property="og:image" content={resolvedOgImage} />
@@ -102,7 +115,7 @@ const adsId = SITE_CONFIG.googleAdsId;
 
 <!-- Twitter Card -->
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:url" content={canonicalUrl} />
+<meta name="twitter:url" content={resolvedCanonicalUrl} />
 <meta name="twitter:title" content={siteTitle} />
 <meta name="twitter:description" content={description} />
 <meta name="twitter:image" content={resolvedOgImage} />

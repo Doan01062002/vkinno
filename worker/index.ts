@@ -346,6 +346,19 @@ export default {
       return serveAdminShell(request, env, url, path);
     }
 
+    if (
+      (request.method === "GET" || request.method === "HEAD") &&
+      url.pathname.length > 1 &&
+      url.pathname.endsWith("/") &&
+      !url.pathname.startsWith("/api/") &&
+      !url.pathname.startsWith("/vk-khung") &&
+      !url.pathname.startsWith("/_astro/")
+    ) {
+      const target = new URL(url.toString());
+      target.pathname = path;
+      return Response.redirect(target.toString(), 301);
+    }
+
     if (!path.startsWith("/api")) {
       const prodPage = await handleProductsPublic(request, env, url, path);
       if (prodPage) return prodPage;

@@ -33,7 +33,29 @@ export default defineConfig({
   integrations: [
     react(),
     sitemap({
-      filter: (page) => !page.includes('/quan-tri') && !page.includes('/vk-khung'),
+      filter: (page) => {
+        const pathname = new URL(page).pathname.replace(/\/+$/, '') || '/';
+        if (
+          pathname.startsWith('/quan-tri') ||
+          pathname.startsWith('/vk-khung') ||
+          pathname === '/gio-hang' ||
+          pathname === '/thanh-toan' ||
+          pathname === '/tai-khoan' ||
+          pathname === '/san-pham' ||
+          pathname.startsWith('/san-pham/') ||
+          pathname === '/404'
+        ) {
+          return false;
+        }
+        return true;
+      },
+      serialize: (item) => {
+        const u = new URL(item.url);
+        if (u.pathname.length > 1) {
+          u.pathname = u.pathname.replace(/\/+$/, '');
+        }
+        return { ...item, url: u.toString() };
+      },
     }),
   ],
   vite: {

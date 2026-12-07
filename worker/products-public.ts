@@ -757,7 +757,7 @@ export async function handleProductsPublic(request: Request, env: Env, url: URL,
     const html = fillShell(shell, {
       title: seo.title,
       description: seo.description,
-      canonical: `${SITE_URL}/san-pham/`,
+      canonical: `${SITE_URL}/san-pham`,
       image: '/images/og-vkinno.jpg',
       schema: itemListSchema,
       body: renderCatalogBody(active, siteConfig.freeship_threshold_vnd),

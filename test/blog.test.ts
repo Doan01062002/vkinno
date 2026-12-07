@@ -160,8 +160,10 @@ describe('trang công khai cẩm nang', () => {
     const types = schemaOf(html).map((s) => s['@type']);
     expect(types).toEqual(['BlogPosting', 'BreadcrumbList', 'FAQPage']);
     expect(html).toContain('og:image" content="https://vkinno.vn/images/products/vk-solar-shield-5l.jpg"');
-    // Có dấu "/" cuối vẫn trả cùng bài
-    expect((await get(env, `/cam-nang/${SEED_SLUG}/`)).status).toBe(200);
+    // Có dấu "/" cuối chuyển hướng 301 về URL canonical không có "/"
+    const trailingRes = await get(env, `/cam-nang/${SEED_SLUG}/`);
+    expect(trailingRes.status).toBe(301);
+    expect(trailingRes.headers.get('Location')).toBe(`https://vkinno.vn/cam-nang/${SEED_SLUG}`);
   });
 
   it('escape tiêu đề có ký tự HTML', async () => {
