@@ -12,6 +12,7 @@ import { randomBytes } from 'node:crypto';
 import { Readable } from 'node:stream';
 import sharp from 'sharp';
 import worker from '../worker/index';
+import { maybeRetryFailedBlogCron } from '../worker/blog/generate';
 import { backfillSeededProducts } from '../worker/lib/catalog';
 import type { CompressedImage, Env } from '../worker/lib/env';
 import { hashPassword } from '../worker/admin/auth';
@@ -220,17 +221,35 @@ function startSchedulers(env: Env): () => void {
   }, 15 * 60_000);
   syncTimer.unref();
 
-  // Kiểm tra mỗi phút: chạy đúng 1 lần/ngày lúc 19:00 UTC (02:00 giờ Việt Nam).
+  // Kiểm tra mỗi phút: chạy 1 lần/ngày lúc 19:00 UTC (02:00 giờ VN), và tự thử lại buổi sáng nếu viết bài AI bị 503.
   const dailyTimer = setInterval(async () => {
     const now = new Date();
     const utcDate = now.toISOString().slice(0, 10);
-    if (now.getUTCHours() !== 19 || now.getUTCMinutes() !== 0 || lastDailyUtcDate === utcDate || dailyBusy) return;
-    lastDailyUtcDate = utcDate;
+    if (dailyBusy) return;
+    if (now.getUTCHours() === 19 && now.getUTCMinutes() === 0 && lastDailyUtcDate !== utcDate) {
+      lastDailyUtcDate = utcDate;
+      dailyBusy = true;
+      try {
+        await runCron('0 19 * * *');
+      } catch (e) {
+        console.error('[cron daily] lỗi:', e);
+      } finally {
+        dailyBusy = false;
+      }
+      return;
+    }
     dailyBusy = true;
     try {
-      await runCron('0 19 * * *');
+      const pending: Promise<unknown>[] = [];
+      const ctx = {
+        waitUntil: (p: Promise<unknown>) => void pending.push(p),
+        passThroughOnException: () => {},
+      } as unknown as ExecutionContext;
+      const retried = await maybeRetryFailedBlogCron(env, ctx, now.getTime());
+      if (retried) console.log('Thử lại tự viết bài', JSON.stringify(retried));
+      await Promise.allSettled(pending);
     } catch (e) {
-      console.error('[cron daily] lỗi:', e);
+      console.error('[cron daily retry] lỗi:', e);
     } finally {
       dailyBusy = false;
     }

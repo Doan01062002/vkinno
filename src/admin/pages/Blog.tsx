@@ -539,7 +539,11 @@ function AutoTab() {
               <span className="block text-xs text-muted">Bài chưa đạt kiểm tra vẫn luôn giữ ở Nháp.</span>
             </span>
           </label>
-          <Field label="Model Gemini" htmlFor="ai-model" hint="Gói miễn phí: gemini-3.8-flash hoặc gemini-3.5-flash-lite.">
+          <Field
+            label="Model Gemini"
+            htmlFor="ai-model"
+            hint="Ưu tiên: gemini-3.5-flash-lite. Nếu gặp lỗi 503 quá tải, hệ thống tự chuyển qua gemini-3.8-flash, gemini-3.1-flash-lite, gemini-flash-lite-latest, gemini-3-flash-preview."
+          >
             <input id="ai-model" className={inputClass} value={form.model} onChange={(e) => setForm({ ...form, model: e.target.value })} />
           </Field>
           <Field label="Tên tác giả hiển thị" htmlFor="ai-author" hint="Nên là người thật hoặc bộ phận có chuyên môn (E-E-A-T).">

@@ -11,11 +11,13 @@ import { countWords, esc, sanitizeArticleHtml, slugify } from './html';
 import { scheduleIndexNow } from './indexnow';
 import { BANNED_PHRASES, checkQuality, dedupeDuplicateProductLinks, stripInvisibleChars, unwrapExternalLinks } from './quality';
 import { BLOG_PATH, SITE_URL, postUrl } from './render';
-import { parseJsonArray, readBlogSettings } from './store';
+import { parseJsonArray, readBlogSettings, sqlToIso } from './store';
 import { loadResolvedCatalog, type ResolvedCatalogProduct } from '../lib/catalog';
 
 export const MANUAL_RUNS_PER_DAY = 3;
 const MAX_ATTEMPTS = 3;
+const MAX_CRON_ERROR_RETRIES_PER_DAY = 4;
+const CRON_RETRY_DELAY_MS = 30 * 60_000;
 const VALID_SKUS = new Set(products.map((p) => p.sku));
 
 /** Ngày hiện tại theo giờ Việt Nam (UTC+7), dạng YYYY-MM-DD. */
@@ -361,7 +363,13 @@ function insertInlineFigures(
 }
 
 const GEMINI_JSON_TIMEOUT_MS = 120_000;
-const FALLBACK_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'] as const;
+const FALLBACK_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-3.1-flash-lite',
+  'gemini-flash-lite-latest',
+  'gemini-3-flash-preview',
+] as const;
 
 interface DraftState {
   article: Article;
@@ -379,6 +387,33 @@ function isRetryableGeminiError(err: unknown): boolean {
   if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) return true;
   if (err instanceof Error && /timeout|timed out|aborted|fetch failed/i.test(err.message)) return true;
   return false;
+}
+
+/** Lỗi quá tải/mạng phía Google (502 HTTP/503/504/timeout) không phải lỗi chủ đề nên không trừ lượt thử vĩnh viễn. */
+function isTransientOutageError(err: unknown): boolean {
+  if (err instanceof GeminiError) {
+    if (err.status === 503 || err.status === 504) return true;
+    if (err.status === 502 && /^Gemini lỗi 502\b/.test(err.message)) return true;
+  }
+  if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) return true;
+  if (
+    err instanceof Error &&
+    (/Gemini lỗi (502|503|504)\b/i.test(err.message) || /timeout|timed out|aborted|fetch failed/i.test(err.message))
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isRunningTests(): boolean {
+  const g = globalThis as { process?: { env?: Record<string, string | undefined> } };
+  return Boolean(g.process?.env?.VITEST);
+}
+
+async function waitBeforeFallback(attemptIndex: number): Promise<void> {
+  if (isRunningTests() || attemptIndex <= 0) return;
+  const delayMs = Math.min(1500 * attemptIndex, 4500);
+  await new Promise((resolve) => setTimeout(resolve, delayMs));
 }
 
 function addUsage(
@@ -515,7 +550,8 @@ async function generateArticleCandidates(opts: {
   const candidates = [...new Set([opts.preferredModel, ...FALLBACK_MODELS])];
   let lastErr: unknown;
   let modelUsed = opts.preferredModel;
-  for (const candidate of candidates) {
+  for (let idx = 0; idx < candidates.length; idx++) {
+    const candidate = candidates[idx];
     try {
       modelUsed = candidate;
       const res = await generateJson({
@@ -534,6 +570,9 @@ async function generateArticleCandidates(opts: {
       lastErr = err;
       if (!isRetryableGeminiError(err)) throw err;
       console.warn(`[blog] Model ${candidate} lỗi tạm thời (${err instanceof GeminiError ? err.status : err instanceof Error ? err.message : err}), thử model dự phòng...`);
+      if (idx + 1 < candidates.length) {
+        await waitBeforeFallback(idx + 1);
+      }
     }
   }
   throw lastErr instanceof Error ? lastErr : new Error('Không gọi được Gemini');
@@ -727,13 +766,22 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual', ct
   const today = vnToday();
   const model = settings.model;
 
+  let cronErrorsToday = 0;
   if (trigger === 'cron') {
     if (!settings.enabled) return { status: 'skipped', message: 'Tự viết bài đang tắt.' };
     const done = await db
-      .prepare("SELECT 1 FROM blog_runs WHERE run_date = ? AND trigger = 'cron' AND status IN ('ok', 'rejected', 'skipped', 'error') LIMIT 1")
+      .prepare("SELECT 1 FROM blog_runs WHERE run_date = ? AND trigger = 'cron' AND status IN ('ok', 'rejected', 'skipped') LIMIT 1")
       .bind(today)
       .first();
     if (done) return { status: 'skipped', message: 'Hôm nay đã chạy.' };
+    const errRow = await db
+      .prepare("SELECT COUNT(*) AS n FROM blog_runs WHERE run_date = ? AND trigger = 'cron' AND status = 'error'")
+      .bind(today)
+      .first<{ n: number }>();
+    cronErrorsToday = errRow?.n ?? 0;
+    if (cronErrorsToday >= MAX_CRON_ERROR_RETRIES_PER_DAY) {
+      return { status: 'skipped', message: 'Hôm nay đã thử lại tối đa sau lỗi tạm thời.' };
+    }
   } else {
     const n = await db
       .prepare("SELECT COUNT(*) AS n FROM blog_runs WHERE run_date = ? AND trigger = 'manual' AND status <> 'skipped'")
@@ -801,14 +849,18 @@ export async function runBlogGeneration(env: Env, trigger: 'cron' | 'manual', ct
     usage = addUsage(usage, gen1.usage);
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
-    const attempts = topic.attempts + 1;
+    const transientOutage = isTransientOutageError(e);
+    const attempts = transientOutage ? topic.attempts : topic.attempts + 1;
+    const nextTopicStatus = transientOutage ? 'pending' : attempts >= MAX_ATTEMPTS ? 'failed' : 'pending';
     await db
       .prepare("UPDATE blog_topics SET attempts = ?, last_error = ?, status = ?, updated_at = datetime('now') WHERE id = ?")
-      .bind(attempts, message.slice(0, 500), attempts >= MAX_ATTEMPTS ? 'failed' : 'pending', topic.id)
+      .bind(attempts, message.slice(0, 500), nextTopicStatus, topic.id)
       .run();
     const r: RunResult = { status: 'error', message, topic_id: topic.id };
     await logRun(db, { ...r, trigger, model: modelUsed, usage });
-    if (trigger === 'cron') await sendTelegramAlert(env, `⚠️ Cẩm nang: viết bài "${topic.primary_keyword}" lỗi — ${message}`);
+    if (trigger === 'cron' && (cronErrorsToday === 0 || cronErrorsToday + 1 >= MAX_CRON_ERROR_RETRIES_PER_DAY)) {
+      await sendTelegramAlert(env, `⚠️ Cẩm nang: viết bài "${topic.primary_keyword}" lỗi — ${message}`);
+    }
     return r;
   }
 
@@ -1105,5 +1157,41 @@ export async function runBlogDaily(env: Env, ctx?: ExecutionContext): Promise<Ru
   } catch (e) {
     console.error('Tự viết bài thất bại', e);
     return { status: 'error', message: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/**
+ * Tự động thử lại tối đa MAX_CRON_ERROR_RETRIES_PER_DAY lần trong buổi sáng (02:25–11:59 giờ VN, giãn cách 30 phút)
+ * nếu lượt chạy cron 02:00 gặp lỗi tạm thời (503/502/504/timeout).
+ */
+export async function maybeRetryFailedBlogCron(env: Env, ctx?: ExecutionContext, nowMs = Date.now()): Promise<RunResult | null> {
+  try {
+    const vnDate = new Date(nowMs + 7 * 3600 * 1000);
+    const vnHour = vnDate.getUTCHours();
+    const vnMinute = vnDate.getUTCMinutes();
+    if (vnHour < 2 || vnHour >= 12 || (vnHour === 2 && vnMinute < 25)) return null;
+
+    const today = vnToday(nowMs);
+    const latest = await env.DB
+      .prepare("SELECT status, message, created_at FROM blog_runs WHERE run_date = ? AND trigger = 'cron' ORDER BY id DESC LIMIT 1")
+      .bind(today)
+      .first<{ status: string; message: string; created_at: string }>();
+    if (!latest || latest.status !== 'error') return null;
+    if (/Chưa có khoá Gemini|API key not valid|API_KEY_INVALID/i.test(latest.message || '')) return null;
+
+    const lastAt = Date.parse(sqlToIso(latest.created_at));
+    if (Number.isFinite(lastAt) && nowMs - lastAt < CRON_RETRY_DELAY_MS) return null;
+
+    const errCount = await env.DB
+      .prepare("SELECT COUNT(*) AS n FROM blog_runs WHERE run_date = ? AND trigger = 'cron' AND status = 'error'")
+      .bind(today)
+      .first<{ n: number }>();
+    if ((errCount?.n ?? 0) >= MAX_CRON_ERROR_RETRIES_PER_DAY) return null;
+
+    console.info('[blog] Tự động thử lại cron viết bài sau lỗi tạm thời:', latest.message);
+    return await runBlogDaily(env, ctx);
+  } catch (e) {
+    console.error('[blog] Lỗi kiểm tra thử lại cron:', e);
+    return null;
   }
 }

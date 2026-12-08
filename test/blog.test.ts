@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { products } from '../src/data/products';
-import { cleanScenePrompt, pickSafeSlug, runBlogDaily, runBlogGeneration } from '../worker/blog/generate';
+import { cleanScenePrompt, maybeRetryFailedBlogCron, pickSafeSlug, runBlogDaily, runBlogGeneration, vnToday } from '../worker/blog/generate';
 import { addHeadingIds, countWords, labelTableCells, sanitizeArticleHtml, slugify } from '../worker/blog/html';
 import { checkQuality } from '../worker/blog/quality';
 import { fillShell, postSchema, renderRobots } from '../worker/blog/render';
@@ -1124,5 +1124,54 @@ describe('SEO guidelines (claude-seo) & tạo ảnh bìa AI', () => {
 
     const detailHtml = await (await get(env, '/cam-nang/ho-tro-tham-gia-nhom-zalo-tu-van-vkinno')).text();
     expect(detailHtml).toContain('https://zalo.me/g/5ineweadf2x0zh2ogtao');
+  });
+
+  it('tự động chuyển tiếp qua gemini-3.1-flash-lite khi cả 3.5-flash-lite và 3.8-flash đều 503', async () => {
+    const env = await blogEnv({ GEMINI_API_KEY: 'AIzaMultiFallbackTest123456' });
+    await env.DB.prepare("INSERT INTO app_settings (key, value) VALUES ('blog.image_enabled', '0')").run();
+    await env.DB.prepare("INSERT INTO app_settings (key, value) VALUES ('blog.model', 'gemini-3.5-flash-lite') ON CONFLICT(key) DO UPDATE SET value = excluded.value").run();
+    const calledModels: string[] = [];
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const m = String(input).match(/\/models\/([^:]+):generateContent/)?.[1] ?? '';
+      calledModels.push(m);
+      if (m === 'gemini-3.5-flash-lite' || m === 'gemini-3.8-flash') {
+        return new Response(JSON.stringify({ error: { message: 'This model is currently experiencing high demand.' } }), { status: 503 });
+      }
+      return geminiOk(article());
+    });
+
+    const r = await runBlogDaily(env);
+    expect(r.status).toBe('ok');
+    expect(calledModels.slice(0, 3)).toEqual(['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-3.1-flash-lite']);
+  });
+
+  it('lỗi 503 không làm chủ đề bị đánh dấu failed và cron tự phục hồi được trong ngày khi Gemini hết nghẽn', async () => {
+    const env = await blogEnv({ GEMINI_API_KEY: 'AIzaOutageRecoveryTest1234', TELEGRAM_BOT_TOKEN: 't', TELEGRAM_CHAT_ID: 'c' });
+    await env.DB.prepare("INSERT INTO app_settings (key, value) VALUES ('blog.image_enabled', '0')").run();
+
+    // Lượt 1 (02:00 VN): toàn bộ các model trả 503
+    stubFetch(() => new Response(JSON.stringify({ error: { message: 'This model is currently experiencing high demand.' } }), { status: 503 }));
+    const rErr = await runBlogDaily(env);
+    expect(rErr.status).toBe('error');
+
+    const topicAfter503 = await env.DB.prepare('SELECT status, attempts, last_error FROM blog_topics WHERE id = ?').bind(rErr.topic_id).first();
+    expect(topicAfter503).toMatchObject({ status: 'pending', attempts: 0 });
+    expect(String((topicAfter503 as { last_error: string }).last_error)).toContain('503');
+
+    // Đặt nowMs ứng với 03:00 giờ VN và đặt created_at của bản ghi lỗi trước đó 35 phút
+    const todayVn = vnToday();
+    const retryNowMs = Date.parse(`${todayVn}T03:00:00+07:00`);
+    const fakeCreatedPast = new Date(retryNowMs - 35 * 60_000).toISOString().replace('T', ' ').slice(0, 19);
+    await env.DB.prepare("UPDATE blog_runs SET created_at = ? WHERE trigger = 'cron' AND status = 'error'").bind(fakeCreatedPast).run();
+    stubFetch(() => geminiOk(article()));
+
+    const retried = await maybeRetryFailedBlogCron(env, undefined, retryNowMs);
+    expect(retried).not.toBeNull();
+    expect(retried!.status).toBe('ok');
+
+    const topicDone = await env.DB.prepare('SELECT status, post_id FROM blog_topics WHERE id = ?').bind(rErr.topic_id).first();
+    expect(topicDone).toMatchObject({ status: 'used', post_id: retried!.post_id });
+    // Đã thành công rồi thì lượt gọi lại sau phải bỏ qua
+    expect(await maybeRetryFailedBlogCron(env, undefined, retryNowMs + 40 * 60_000)).toBeNull();
   });
 });
