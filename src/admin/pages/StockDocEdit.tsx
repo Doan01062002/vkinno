@@ -80,7 +80,7 @@ function buildLines(type: DocType, lines: LineState[]) {
   });
 }
 
-function DocEditor({ type, doc }: { type: DocType; doc?: DocDetail }) {
+function DocEditor({ type, doc, prefillSku }: { type: DocType; doc?: DocDetail; prefillSku?: string }) {
   const toast = useToast();
   const qc = useQueryClient();
   const navigate = useNavigate();
@@ -92,6 +92,7 @@ function DocEditor({ type, doc }: { type: DocType; doc?: DocDetail }) {
   const [confirm, setConfirm] = useState<'post' | 'cancel' | null>(null);
   const [formError, setFormError] = useState('');
   const requested = useRef(new Set<string>());
+  const prefilled = useRef(false);
   const createdId = useRef<number | null>(null);
 
   const { can } = useMe();
@@ -116,6 +117,35 @@ function DocEditor({ type, doc }: { type: DocType; doc?: DocDetail }) {
         });
     }
   }, [type, readOnly, lines, toast]);
+
+  // Điền sẵn SKU nếu đi từ nút "+ Nhập kho" trên trang Sản phẩm / Phân loại.
+  useEffect(() => {
+    if (doc || !prefillSku || prefilled.current) return;
+    prefilled.current = true;
+    apiFetch<{ sku: string; name: string; unit: string; is_combo: number }>(`/products/${encodeURIComponent(prefillSku)}`)
+      .then((p) => {
+        if (p.is_combo === 1) return;
+        setLines((cur) =>
+          cur.some((l) => l.sku === p.sku)
+            ? cur
+            : [
+                ...cur,
+                {
+                  sku: p.sku,
+                  name: p.name,
+                  unit: p.unit,
+                  qty: type === 'STOCKTAKE' ? '' : '1',
+                  unitCost: null,
+                  batch: '',
+                  expiry: '',
+                  counted: '',
+                  system: null,
+                },
+              ],
+        );
+      })
+      .catch((e) => toast.error(asToast(e)));
+  }, [doc, prefillSku, type, toast]);
 
   /** Tải lại tồn hệ thống (khi mở hộp xác nhận ghi sổ) để chênh lệch hiển thị sát thực tế. */
   const refreshSystem = (skus: string[]) => {
@@ -437,7 +467,7 @@ export function StockDocEdit() {
         </p>
       );
     }
-    return <DocEditor key={type} type={type} />;
+    return <DocEditor key={`${type}-${params.get('sku') ?? ''}`} type={type} prefillSku={params.get('sku')?.trim().toUpperCase() || undefined} />;
   }
   if (query.isPending) return <p className="text-sm text-muted">Đang tải…</p>;
   if (query.isError) {

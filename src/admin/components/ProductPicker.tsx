@@ -19,6 +19,8 @@ export interface PickedProduct {
   available: number;
   /** Giá theo `priceTier` (sỉ không có thì dùng giá lẻ). */
   unit_price_vnd: number;
+  /** Nhãn phân loại quy cách (nếu có, VD: "Can 10L"). */
+  variant_label?: string;
 }
 
 export interface ProductPickerProps {
@@ -48,6 +50,7 @@ interface ProductRow {
   sku: string;
   price_vnd: number;
   wholesale_price_vnd: number | null;
+  variant_label?: string;
 }
 
 /** Tìm sản phẩm (GET /inventory + /products), hiện số có thể bán và giá; chặn chọn quá số có thể bán. */
@@ -70,7 +73,7 @@ export function ProductPicker({
     queryKey: ['product-picker', q, priceTier, excludeCombos],
     enabled: open && !disabled,
     queryFn: async ({ signal }) => {
-      const query = { q, page_size: 20 };
+      const query = { q, page_size: 100 };
       const [inv, prods] = await Promise.all([
         apiFetch<ListResult<InventoryRow>>('/inventory', { query, signal }),
         apiFetch<ListResult<ProductRow>>('/products', { query: { ...query, is_active: 1 }, signal }),
@@ -87,6 +90,7 @@ export function ProductPicker({
             is_combo: r.is_combo === 1,
             available: r.available,
             unit_price_vnd: priceTier === 'WHOLESALE' ? (p.wholesale_price_vnd ?? p.price_vnd) : p.price_vnd,
+            variant_label: p.variant_label?.trim() || undefined,
           };
         });
     },
@@ -113,10 +117,22 @@ export function ProductPicker({
       <div className="space-y-2 rounded-xl border border-line bg-subtle/50 p-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <p className="truncate text-sm font-medium text-fg">{selected.name}</p>
-            <p className="text-xs text-muted">
-              {selected.sku} · {formatVnd(selected.unit_price_vnd)} · Có thể bán:{' '}
-              <span className={remaining > 0 ? 'text-success' : 'text-danger'}>{formatNumber(remaining)}</span>
+            <p className="line-clamp-2 text-sm font-medium text-fg">{selected.name}</p>
+            <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+              <span>
+                {selected.sku} · {selected.unit} · {formatVnd(selected.unit_price_vnd)}
+              </span>
+              {selected.variant_label && (
+                <span className="rounded bg-brand/10 px-1.5 py-0.5 font-medium text-brand">
+                  {selected.variant_label}
+                </span>
+              )}
+              <span>
+                · {limitToAvailable ? 'Có thể bán:' : 'Tồn hiện tại:'}{' '}
+                <span className={limitToAvailable ? (remaining > 0 ? 'text-success' : 'text-danger') : 'font-medium text-fg'}>
+                  {limitToAvailable ? formatNumber(remaining) : `${formatNumber(selected.available)} ${selected.unit}`}
+                </span>
+              </span>
             </p>
           </div>
           <button type="button" aria-label="Bỏ chọn" onClick={reset} className="text-muted hover:text-fg">
@@ -179,13 +195,13 @@ export function ProductPicker({
             setOpen(true);
           }}
           onFocus={() => setOpen(true)}
-          placeholder="Tìm sản phẩm theo tên hoặc SKU"
+          placeholder="Tìm theo tên, SKU hoặc phân loại (vd: 500ml, 10L)"
           aria-label="Tìm sản phẩm"
           className={`${inputClass} pl-9`}
         />
       </div>
       {open && (
-        <div className="max-h-64 overflow-y-auto rounded-xl border border-line bg-surface">
+        <div className="max-h-80 overflow-y-auto rounded-xl border border-line bg-surface">
           {results.isPending ? (
             <p className="px-3 py-3 text-sm text-muted">Đang tải…</p>
           ) : results.isError ? (
@@ -200,6 +216,7 @@ export function ProductPicker({
                   <li key={p.sku}>
                     <button
                       type="button"
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => {
                         setSelected(p);
                         setOpen(false);
@@ -208,14 +225,27 @@ export function ProductPicker({
                     >
                       <Package size={16} className="shrink-0 text-muted" aria-hidden />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm text-fg">{p.name}</span>
-                        <span className="block text-xs text-muted">
-                          {p.sku}
-                          {p.is_combo ? ' · Combo' : ''} · {formatVnd(p.unit_price_vnd)}
+                        <span className="line-clamp-2 block text-sm text-fg">{p.name}</span>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-muted">
+                          <span>
+                            {p.sku} · {p.unit}
+                            {p.is_combo ? ' · Combo' : ''} · {formatVnd(p.unit_price_vnd)}
+                          </span>
+                          {p.variant_label && (
+                            <span className="rounded bg-brand/10 px-1.5 py-0.5 font-medium text-brand">
+                              {p.variant_label}
+                            </span>
+                          )}
                         </span>
                       </span>
-                      <span className={`text-xs whitespace-nowrap ${left > 0 ? 'text-success' : 'text-danger'}`}>
-                        Có thể bán: {formatNumber(Math.max(0, left))}
+                      <span
+                        className={`text-xs whitespace-nowrap ${
+                          limitToAvailable ? (left > 0 ? 'text-success' : 'text-danger') : 'text-muted'
+                        }`}
+                      >
+                        {limitToAvailable
+                          ? `Có thể bán: ${formatNumber(Math.max(0, left))}`
+                          : `Tồn: ${formatNumber(p.available)} ${p.unit}`}
                       </span>
                     </button>
                   </li>

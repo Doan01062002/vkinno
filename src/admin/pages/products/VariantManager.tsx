@@ -9,7 +9,7 @@ import { MoneyInput } from '../../components/MoneyInput';
 import { useToast } from '../../components/Toast';
 import { apiFetch, errorMessage } from '../../lib/api';
 import { formatNumber, formatVnd } from '../../lib/format';
-import { formatVariantLabel, sortVariants } from '../../../shared/variants';
+import { CORE_UNIT_OPTIONS, UNIT_PRESETS, formatVariantLabel, sortVariants } from '../../../shared/variants';
 
 export interface VariantBaseProduct {
   sku: string;
@@ -72,6 +72,7 @@ const QUICK_PRESETS: Array<{ label: string; volume_ml: number; unit: string }> =
   { label: 'Chai 500ml', volume_ml: 500, unit: 'chai' },
   { label: 'Can 1L', volume_ml: 1000, unit: 'can' },
   { label: 'Can 5L', volume_ml: 5000, unit: 'can' },
+  { label: 'Can 10L', volume_ml: 10000, unit: 'can' },
   { label: 'Can 20L', volume_ml: 20000, unit: 'can' },
 ];
 
@@ -404,16 +405,24 @@ export function VariantManager({
                       {formatNumber(v.stock_qty)} {v.unit}
                     </td>
                     <td className="px-3 py-2 text-right">
-                      {!isCurrent ? (
-                        <Link
-                          to={`/san-pham/${encodeURIComponent(v.sku)}`}
-                          className={buttonClass('secondary', 'sm')}
-                        >
-                          Mở sửa
-                        </Link>
-                      ) : (
-                        <span className="text-xs text-muted">—</span>
-                      )}
+                      <div className="flex flex-wrap justify-end gap-1.5">
+                        {v.is_combo !== 1 && (
+                          <Link
+                            to={`/kho/phieu/moi?type=RECEIPT&sku=${encodeURIComponent(v.sku)}`}
+                            className={buttonClass('secondary', 'sm')}
+                          >
+                            + Nhập kho
+                          </Link>
+                        )}
+                        {!isCurrent && (
+                          <Link
+                            to={`/san-pham/${encodeURIComponent(v.sku)}`}
+                            className={buttonClass('secondary', 'sm')}
+                          >
+                            Mở sửa
+                          </Link>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -473,10 +482,14 @@ export function VariantManager({
                   )}
 
                   <div className="grid gap-2.5 sm:grid-cols-4">
-                    <Field label="Nhãn phân loại" htmlFor={`vm-label-${r.id}`}>
+                    <Field
+                      label="Nhãn phân loại (kèm đơn vị)"
+                      htmlFor={`vm-label-${r.id}`}
+                      hint="VD: Chai 500ml, Can 10 lít, Túi 1kg"
+                    >
                       <input
                         id={`vm-label-${r.id}`}
-                        placeholder="VD: Chai 500ml"
+                        placeholder="VD: Can 10 lít"
                         value={r.variant_label}
                         onChange={(e) => updateRow(r.id, { variant_label: e.target.value })}
                         className={inputClass}
@@ -505,10 +518,27 @@ export function VariantManager({
                     <Field label="Đơn vị tính *" htmlFor={`vm-unit-${r.id}`}>
                       <input
                         id={`vm-unit-${r.id}`}
+                        list="vk-vm-unit-options"
                         value={r.unit}
                         onChange={(e) => updateRow(r.id, { unit: e.target.value })}
                         className={inputClass}
                       />
+                      <div className="mt-1 flex flex-wrap gap-1">
+                        {CORE_UNIT_OPTIONS.map((u) => (
+                          <button
+                            key={u}
+                            type="button"
+                            onClick={() => updateRow(r.id, { unit: u })}
+                            className={`rounded border px-1.5 py-0.5 text-[11px] font-medium transition-colors ${
+                              r.unit === u
+                                ? 'border-brand bg-brand/10 text-brand'
+                                : 'border-line bg-subtle text-muted hover:text-fg'
+                            }`}
+                          >
+                            {u}
+                          </button>
+                        ))}
+                      </div>
                     </Field>
                   </div>
 
@@ -542,6 +572,12 @@ export function VariantManager({
               );
             })}
           </div>
+
+          <datalist id="vk-vm-unit-options">
+            {UNIT_PRESETS.map((u) => (
+              <option key={u} value={u} />
+            ))}
+          </datalist>
 
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Button

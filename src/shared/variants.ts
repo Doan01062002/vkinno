@@ -1,5 +1,8 @@
 export type VolumeBucket = '500ml' | '5l' | 'combo' | 'other';
 
+export const CORE_UNIT_OPTIONS = ['ml', 'lít', 'kg', 'gr', 'chai', 'can'] as const;
+export const UNIT_PRESETS = ['ml', 'lít', 'kg', 'gr', 'chai', 'can', 'hộp', 'combo'] as const;
+
 export const VOLUME_BUCKET_LABELS: Record<VolumeBucket, string> = {
   '500ml': 'Chai 500ml',
   '5l': 'Can 5L',

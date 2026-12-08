@@ -121,6 +121,8 @@ describe('Phân loại sản phẩm theo dung tích / quy cách (Phương án 2)
       admin,
     );
     expect(updRes.status).toBe(200);
+    const invSearch = ((await (await api(env, '/inventory?q=Độc%20Lập', {}, admin)).json()) as any).data;
+    expect(invSearch.items.some((i: any) => i.sku === 'VK-CLEARWAY-TEST-2L')).toBe(true);
     const pdp2lHtml = await (await callWorker(new Request('https://vkinno.vn/san-pham/nuoc-lau-kinh-clearway-glasspro-2l'), env)).text();
     expect(pdp2lHtml).not.toContain('data-variant-selector');
     expect(pdp2lHtml).toContain('Can 2L Độc Lập');

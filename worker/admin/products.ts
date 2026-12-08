@@ -175,7 +175,7 @@ async function productDetail(db: D1Database, sku: string) {
 
 route('GET', '/products', async ({ env, url }) => {
   const q = parseQuery(url, productListQuery);
-  const where = `WHERE (?1 IS NULL OR p.sku LIKE '%' || ?1 || '%' OR p.name LIKE '%' || ?1 || '%')
+  const where = `WHERE (?1 IS NULL OR p.sku LIKE '%' || ?1 || '%' OR p.name LIKE '%' || ?1 || '%' OR COALESCE(m.variant_label, '') LIKE '%' || ?1 || '%')
       AND (?2 IS NULL OR p.category = ?2) AND (?3 IS NULL OR p.is_active = ?3)`;
   const filters = [q.q || null, q.category || null, q.is_active === undefined ? null : Number(q.is_active)];
   const [items, total] = await env.DB.batch([
@@ -184,7 +184,7 @@ route('GET', '/products', async ({ env, url }) => {
       q.page_size,
       (q.page - 1) * q.page_size,
     ),
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM products p ${where}`).bind(...filters),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM products p LEFT JOIN product_web_meta m ON m.sku = p.sku ${where}`).bind(...filters),
   ]);
   return ok({
     items: (items.results as ProductRow[]).map(withMetaDefaults),
@@ -352,9 +352,11 @@ route('PUT', '/products/:sku/bom', async ({ env, req, user, params }) => {
 route('GET', '/inventory', async ({ env, url }) => {
   const q = parseQuery(url, inventoryListQuery);
   const rows = await env.DB.prepare(
-    `SELECT sku, name, unit, category, min_stock, is_combo, is_active, cost_avg_vnd FROM products
-     WHERE (?1 IS NULL OR sku LIKE '%' || ?1 || '%' OR name LIKE '%' || ?1 || '%') AND (?2 IS NULL OR category = ?2)
-     ORDER BY product_id`,
+    `SELECT p.sku, p.name, p.unit, p.category, p.min_stock, p.is_combo, p.is_active, p.cost_avg_vnd
+     FROM products p LEFT JOIN product_web_meta m ON m.sku = p.sku
+     WHERE (?1 IS NULL OR p.sku LIKE '%' || ?1 || '%' OR p.name LIKE '%' || ?1 || '%' OR COALESCE(m.variant_label, '') LIKE '%' || ?1 || '%')
+       AND (?2 IS NULL OR p.category = ?2)
+     ORDER BY p.product_id`,
   )
     .bind(q.q || null, q.category || null)
     .all<ProductRow>();

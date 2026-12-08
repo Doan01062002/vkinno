@@ -442,3 +442,44 @@ describe('Nhập-xuất-tồn', () => {
     expect(xlsx.writeFile.mock.calls[0][1]).toMatch(/^nhap-xuat-ton_\d{4}-\d{2}-01_\d{4}-\d{2}-\d{2}\.xlsx$/);
   });
 });
+
+describe('Đơn vị tính nhanh & Nhập kho từ phân loại', () => {
+  it('ProductEdit hiển thị đủ 6 nút chọn đơn vị tính (ml, lít, kg, gr, chai, can) và link + Nhập kho SKU này', async () => {
+    const varProd = product({
+      sku: 'VK-SOLAR-SHIELD-10L',
+      name: 'Solar Shield Can 10L',
+      unit: 'can',
+      variant_group: 'SOLAR-SHIELD',
+      variant_label: 'Can 10 lít',
+      stock_qty: 0,
+      available: 0,
+    });
+    stubApi('ADMIN', {
+      'GET /products': () => list([varProd]),
+      'GET /products/VK-SOLAR-SHIELD-10L': () => varProd,
+    });
+    open('/san-pham/VK-SOLAR-SHIELD-10L');
+
+    expect(await screen.findByText('Solar Shield Can 10L')).toBeTruthy();
+    for (const u of ['ml', 'lít', 'kg', 'gr', 'chai', 'can']) {
+      expect(screen.getByRole('button', { name: u })).toBeTruthy();
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'lít' }));
+    expect((screen.getByLabelText(/^Đơn vị tính/) as HTMLInputElement).value).toBe('lít');
+    expect((screen.getByRole('link', { name: '+ Nhập kho SKU này' }) as HTMLAnchorElement).getAttribute('href')).toBe(
+      '/quan-tri/kho/phieu/moi?type=RECEIPT&sku=VK-SOLAR-SHIELD-10L',
+    );
+  });
+
+  it('mở phiếu nhập với ?sku=... tự điền sẵn dòng sản phẩm phân loại để nhập số lượng', async () => {
+    stubApi('ADMIN', {
+      'GET /suppliers': () => list([]),
+      'GET /products/VK-SOLAR-SHIELD-10L': () =>
+        product({ sku: 'VK-SOLAR-SHIELD-10L', name: 'Solar Shield 10 lít', unit: 'lít', is_combo: 0 }),
+    });
+    open('/kho/phieu/moi?type=RECEIPT&sku=VK-SOLAR-SHIELD-10L');
+
+    expect(await screen.findByLabelText('Số lượng VK-SOLAR-SHIELD-10L')).toBeTruthy();
+    expect(screen.getByText('Solar Shield 10 lít')).toBeTruthy();
+  });
+});

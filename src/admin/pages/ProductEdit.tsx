@@ -10,7 +10,7 @@ import { useToast } from '../components/Toast';
 import { ApiClientError, apiFetch, fieldErrors } from '../lib/api';
 import { useMe } from '../lib/auth';
 import { formatNumber, formatVnd } from '../lib/format';
-import { formatVariantLabel } from '../../shared/variants';
+import { CORE_UNIT_OPTIONS, UNIT_PRESETS, formatVariantLabel } from '../../shared/variants';
 import { BomEditor, type BomRow } from './products/BomEditor';
 import { ImageUploader } from './products/ImageUploader';
 import { VariantManager, type VariantListRow } from './products/VariantManager';
@@ -309,26 +309,48 @@ function ProductForm({ product }: { product?: ProductDetail }) {
           aria-label="Thông tin sản phẩm"
         >
           {!creating && (
-            <dl className="grid grid-cols-2 gap-3 rounded-lg bg-subtle p-3 text-sm sm:grid-cols-4">
-              <div>
-                <dt className="text-xs text-muted">Tồn thực tế</dt>
-                <dd className="font-medium text-fg">{formatNumber(product.stock_qty)}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted">Đang giữ</dt>
-                <dd className="font-medium text-fg">{formatNumber(product.reserved_qty)}</dd>
-              </div>
-              <div>
-                <dt className="text-xs text-muted">Có thể bán</dt>
-                <dd className="font-medium text-fg">{formatNumber(product.available)}</dd>
-              </div>
-              {showCost && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-subtle p-3 text-sm">
+              <dl className="grid flex-1 grid-cols-2 gap-3 sm:grid-cols-4">
                 <div>
-                  <dt className="text-xs text-muted">Giá vốn bình quân</dt>
-                  <dd className="font-medium text-fg">{formatVnd(product.cost_avg_vnd)}</dd>
+                  <dt className="text-xs text-muted">Tồn thực tế</dt>
+                  <dd className="font-medium text-fg">{formatNumber(product.stock_qty)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted">Đang giữ</dt>
+                  <dd className="font-medium text-fg">{formatNumber(product.reserved_qty)}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-muted">Có thể bán</dt>
+                  <dd className="font-medium text-fg">{formatNumber(product.available)}</dd>
+                </div>
+                {showCost && (
+                  <div>
+                    <dt className="text-xs text-muted">Giá vốn bình quân</dt>
+                    <dd className="font-medium text-fg">{formatVnd(product.cost_avg_vnd)}</dd>
+                  </div>
+                )}
+              </dl>
+              {product.is_combo === 0 && (can('inventory.receipt') || can('inventory.view')) && (
+                <div className="flex flex-wrap gap-2">
+                  {can('inventory.receipt') && (
+                    <Link
+                      to={`/kho/phieu/moi?type=RECEIPT&sku=${encodeURIComponent(product.sku)}`}
+                      className={buttonClass('secondary', 'sm')}
+                    >
+                      + Nhập kho SKU này
+                    </Link>
+                  )}
+                  {can('inventory.view') && (
+                    <Link
+                      to={`/kho/so-kho/${encodeURIComponent(product.sku)}`}
+                      className={buttonClass('secondary', 'sm')}
+                    >
+                      Sổ kho
+                    </Link>
+                  )}
                 </div>
               )}
-            </dl>
+            </div>
           )}
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -457,8 +479,40 @@ function ProductForm({ product }: { product?: ProductDetail }) {
                 render={({ field }) => <MoneyInput {...field} id="p-wholesale" invalid={!!errors.wholesale_price_vnd} />}
               />
             </Field>
-            <Field label="Đơn vị tính" htmlFor="p-unit" required error={errors.unit?.message}>
-              <input id="p-unit" className={inputClass} {...register('unit', { required: 'Vui lòng nhập đơn vị tính.' })} />
+            <Field
+              label="Đơn vị tính"
+              htmlFor="p-unit"
+              required
+              error={errors.unit?.message}
+              hint="Chọn nhanh bên dưới hoặc tự nhập đơn vị riêng."
+            >
+              <input
+                id="p-unit"
+                list="vk-unit-options"
+                className={inputClass}
+                {...register('unit', { required: 'Vui lòng nhập đơn vị tính.' })}
+              />
+              <datalist id="vk-unit-options">
+                {UNIT_PRESETS.map((u) => (
+                  <option key={u} value={u} />
+                ))}
+              </datalist>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {CORE_UNIT_OPTIONS.map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    onClick={() => setValue('unit', u, { shouldDirty: true, shouldValidate: true })}
+                    className={`rounded-md border px-2 py-0.5 text-xs font-medium transition-colors ${
+                      unitVal === u
+                        ? 'border-brand bg-brand/10 text-brand'
+                        : 'border-line bg-subtle text-muted hover:border-brand/50 hover:text-fg'
+                    }`}
+                  >
+                    {u}
+                  </button>
+                ))}
+              </div>
             </Field>
             <Field
               label="Tồn tối thiểu"
