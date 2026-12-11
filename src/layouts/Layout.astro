@@ -650,13 +650,11 @@ const ICON_SVG = {
             const unavailable = inactive || outOfStock;
 
             document.querySelectorAll(`[data-live-stock="${lp.sku}"]`).forEach((el) => {
-              el.textContent = inactive
-                ? "Ngừng kinh doanh"
-                : lp.available_stock > 0
-                  ? `Còn ${lp.available_stock} ${lp.unit || "sản phẩm"} tại kho Hoài Đức`
-                  : "Tạm hết hàng";
+              el.textContent = inactive ? "Ngừng kinh doanh" : outOfStock ? "Tạm hết hàng" : "";
+              el.classList.toggle("hidden", !unavailable);
+              el.classList.toggle("flex", unavailable);
               el.classList.toggle("text-[#C81E1E]", unavailable);
-              el.classList.toggle("text-[#047857]", !unavailable);
+              el.classList.remove("text-[#047857]");
             });
 
             const syncActionBtn = (btn, updateLabel) => {

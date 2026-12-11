@@ -78,6 +78,8 @@ describe('Đồng bộ Sản phẩm (Admin <-> Web) & Thông báo Quản trị',
     expect(detailHtml).toContain('/files/products/ecofloor-2.webp');
     expect(detailHtml).toContain('65.000 ₫ / chai');
     expect(detailHtml).toContain('VKINNO Bio');
+    expect(detailHtml).not.toContain('Sẵn kho');
+    expect(detailHtml).not.toContain('tại kho Hoài Đức');
 
     const apiJson = (await (await callWorker(new Request('https://vkinno.vn/api/products.json'), env)).json()) as any;
     const synced = apiJson.products.find((p: any) => p.sku === 'VK-NEW-ECO-1L');

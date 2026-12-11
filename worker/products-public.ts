@@ -406,11 +406,7 @@ export function renderDetailBody(
   const inactive = product.is_active === 0;
   const unavailable = inactive || product.available_stock <= 0;
   const buyLabel = inactive ? 'Ngừng bán' : unavailable ? 'Tạm hết hàng' : 'Mua ngay';
-  const stockLabel = inactive
-    ? 'Ngừng kinh doanh'
-    : product.available_stock > 0
-      ? `Sẵn kho (${product.available_stock} ${product.unit})`
-      : 'Tạm hết hàng';
+  const stockLabel = inactive ? 'Ngừng kinh doanh' : unavailable ? 'Tạm hết hàng' : '';
 
   const pdpData = {
     sku: product.sku,
@@ -529,10 +525,9 @@ export function renderDetailBody(
             <input type="text" id="qty-input" value="1" readonly aria-label="Số lượng đặt mua" class="h-11 w-12 text-center text-base font-extrabold text-[#0F172A] focus:outline-none tabular-nums" />
             <button type="button" id="qty-plus" aria-label="Tăng số lượng" class="w-11 h-11 flex items-center justify-center text-[#0F172A] hover:bg-[#F1F5F9] font-extrabold text-base cursor-pointer transition-colors">+</button>
           </div>
-          <span class="text-xs font-bold ${unavailable ? 'text-[#C81E1E]' : 'text-[#047857]'} flex items-center gap-1.5 tabular-nums" data-live-stock="${esc(product.sku)}">
-            ${svg('circle-check', 'text-xs [stroke-width:2.25]')}
-            <span>${esc(stockLabel)}</span>
-          </span>
+          <span class="${unavailable ? 'flex' : 'hidden'} text-xs font-bold text-[#C81E1E] items-center gap-1.5" data-live-stock="${esc(product.sku)}">${
+            unavailable ? esc(stockLabel) : ''
+          }</span>
         </div>
       </div>
 
