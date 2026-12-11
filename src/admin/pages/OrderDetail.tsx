@@ -112,7 +112,11 @@ function OrderView({ order }: { order: OrderDetailData }) {
             <StatusBadge kind="payment" value={order.payment_status} />
           </span>
         }
-        description={`${CHANNEL_LABELS[order.channel] ?? order.channel} · tạo ${formatDate(order.created_at, { time: true })}${
+        description={`${CHANNEL_LABELS[order.channel] ?? order.channel}${
+          order.voucher_partner_name || order.voucher_campaign_name
+            ? ` · Nguồn ${order.voucher_partner_name || order.voucher_campaign_name}`
+            : ''
+        } · tạo ${formatDate(order.created_at, { time: true })}${
           order.external_order_id ? ` · mã sàn ${order.external_order_id}` : ''
         }`}
         actions={
@@ -192,6 +196,19 @@ function OrderView({ order }: { order: OrderDetailData }) {
                   <dt className="text-muted">Giảm giá</dt>
                   <dd>{order.discount_vnd > 0 ? `-${formatVnd(order.discount_vnd)}` : formatVnd(0)}</dd>
                 </div>
+                {order.voucher_code && (
+                  <div className="flex items-start justify-between gap-2 text-xs">
+                    <dt className="text-muted">Mã ưu đãi</dt>
+                    <dd className="text-right">
+                      <code className="rounded bg-bg px-1.5 py-0.5 font-mono font-semibold text-fg">{order.voucher_code}</code>
+                      {(order.voucher_partner_name || order.voucher_label || order.voucher_campaign_name) && (
+                        <span className="mt-0.5 block text-muted">
+                          {[order.voucher_partner_name, order.voucher_label || order.voucher_campaign_name].filter(Boolean).join(' · ')}
+                        </span>
+                      )}
+                    </dd>
+                  </div>
+                )}
                 <div className="flex justify-between">
                   <dt className="text-muted">Phí vận chuyển</dt>
                   <dd>{formatVnd(order.shipping_fee_vnd)}</dd>
@@ -266,6 +283,32 @@ function OrderView({ order }: { order: OrderDetailData }) {
                 <Info label="Email">{order.customer_email}</Info>
                 <Info label="Địa chỉ giao hàng">{order.shipping_address}</Info>
                 <Info label="Ghi chú">{order.notes}</Info>
+                {(order.voucher_code || order.voucher_partner_name || order.voucher_campaign_name) && (
+                  <Info label="Nguồn khách / Mã giảm giá">
+                    <div className="mt-0.5 space-y-1">
+                      {order.voucher_partner_name && (
+                        <span className="inline-flex items-center rounded bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700 ring-1 ring-inset ring-violet-200 dark:bg-violet-950 dark:text-violet-300 dark:ring-violet-900">
+                          {order.voucher_partner_name}
+                        </span>
+                      )}
+                      {order.voucher_campaign_name && (
+                        <p className="text-xs text-fg">
+                          {order.voucher_campaign_id && can('vouchers') ? (
+                            <Link to={`/khuyen-mai/${order.voucher_campaign_id}`} className="underline hover:text-primary">
+                              {order.voucher_campaign_name}
+                            </Link>
+                          ) : (
+                            order.voucher_campaign_name
+                          )}
+                        </p>
+                      )}
+                      <p className="text-xs text-muted">
+                        {order.voucher_label ? `${order.voucher_label} · ` : ''}
+                        Mã: <code className="rounded bg-bg px-1 py-0.5 font-mono text-fg">{order.voucher_code}</code>
+                      </p>
+                    </div>
+                  </Info>
+                )}
                 {order.due_date && <Info label="Hạn thanh toán">{formatDate(order.due_date)}</Info>}
               </dl>
             </Section>

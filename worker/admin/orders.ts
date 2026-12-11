@@ -34,7 +34,7 @@ import {
   type Line,
 } from './inventory';
 import { isCheckError, isUniqueError } from '../lib/db-errors';
-import { evaluateVoucher, redeemVoucherStmt, restoreVoucherStmt } from '../lib/vouchers';
+import { buildVoucherLabel, evaluateVoucher, redeemVoucherStmt, restoreVoucherStmt } from '../lib/vouchers';
 import { marketplaceReceiptStmts, paymentStatusSql } from './payments';
 import { route } from './router';
 
@@ -142,9 +142,48 @@ async function loadItems(db: D1Database, orderId: number): Promise<ItemRow[]> {
 const toLines = (items: { sku: string; quantity: number }[]): Line[] =>
   items.map((i) => ({ sku: i.sku, qty: i.quantity }));
 
+const ORDER_VOUCHER_JOIN_SQL =
+  "LEFT JOIN vouchers v ON o.voucher_code <> '' AND v.code = o.voucher_code LEFT JOIN voucher_campaigns vc ON vc.id = v.campaign_id";
+
+const ORDER_VOUCHER_SELECT_SQL = `
+  vc.id AS voucher_campaign_id,
+  vc.name AS voucher_campaign_name,
+  vc.partner_name AS voucher_partner_name,
+  vc.discount_type AS voucher_discount_type,
+  vc.discount_value AS voucher_discount_value,
+  vc.free_shipping AS voucher_free_shipping
+`;
+
+interface OrderVoucherColumns {
+  voucher_campaign_id?: number | null;
+  voucher_campaign_name?: string | null;
+  voucher_partner_name?: string | null;
+  voucher_discount_type?: 'PERCENT' | 'FIXED' | null;
+  voucher_discount_value?: number | null;
+  voucher_free_shipping?: number | null;
+}
+
+function withVoucherSummary<T extends OrderVoucherColumns>(row: T): T & { voucher_label: string } {
+  const voucher_label =
+    row.voucher_discount_type && row.voucher_discount_value != null
+      ? buildVoucherLabel({
+          discount_type: row.voucher_discount_type,
+          discount_value: row.voucher_discount_value,
+          free_shipping: row.voucher_free_shipping ?? 0,
+        })
+      : '';
+  return { ...row, voucher_label };
+}
+
 export async function orderDetail(db: D1Database, id: number) {
   const [order, items, payments, logs] = await db.batch([
-    db.prepare('SELECT * FROM orders WHERE id = ?').bind(id),
+    db
+      .prepare(
+        `SELECT o.*, ${ORDER_VOUCHER_SELECT_SQL}
+         FROM orders o ${ORDER_VOUCHER_JOIN_SQL}
+         WHERE o.id = ?`,
+      )
+      .bind(id),
     db
       .prepare(
         `SELECT id, sku, product_name, unit_price, quantity, line_total, unit_cost_vnd
@@ -161,9 +200,9 @@ export async function orderDetail(db: D1Database, id: number) {
       )
       .bind(id),
   ]);
-  const row = order.results[0] as Record<string, unknown> | undefined;
+  const row = order.results[0] as (Record<string, unknown> & OrderVoucherColumns) | undefined;
   if (!row) throw notFound();
-  return { ...row, items: items.results, payments: payments.results, inventory_logs: logs.results };
+  return { ...withVoucherSummary(row), items: items.results, payments: payments.results, inventory_logs: logs.results };
 }
 
 // ---------------------------------------------------------------------------
@@ -645,8 +684,12 @@ route('GET', '/orders', async ({ env, url }) => {
       AND (?6 IS NULL OR o.customer_id = ?6)
       AND (?7 IS NULL OR o.order_code LIKE '%' || ?7 || '%' OR o.customer_name LIKE '%' || ?7 || '%'
            OR o.customer_phone LIKE '%' || ?7 || '%'
+           OR o.voucher_code LIKE '%' || ?7 || '%'
+           OR vc.name LIKE '%' || ?7 || '%'
+           OR vc.partner_name LIKE '%' || ?7 || '%'
            OR (?8 IS NOT NULL AND o.customer_phone LIKE '%' || ?8 || '%'))
-      AND (?9 IS NULL OR ${STALE_WEB_SQL})`;
+      AND (?9 IS NULL OR ${STALE_WEB_SQL})
+      AND (?10 IS NULL OR (?10 = 'USED' AND o.voucher_code <> '') OR (?10 = 'NONE' AND o.voucher_code = ''))`;
   const filters = [
     q.channel ?? null,
     q.status ?? null,
@@ -657,6 +700,7 @@ route('GET', '/orders', async ({ env, url }) => {
     text,
     phone,
     q.stale_web === '1' ? 1 : null,
+    q.voucher_filter ?? null,
   ];
   const [items, total] = await env.DB.batch([
     env.DB.prepare(
@@ -664,13 +708,14 @@ route('GET', '/orders', async ({ env, url }) => {
               o.customer_phone, o.subtotal_vnd, o.shipping_fee_vnd, o.discount_vnd, o.voucher_code, o.total_amount,
               o.payment_method, o.payment_status, o.paid_amount, o.order_status, o.due_date,
               o.shipping_carrier, o.shipping_tracking_code, o.created_at, o.updated_at,
+              ${ORDER_VOUCHER_SELECT_SQL},
               (SELECT COUNT(*) FROM order_items i WHERE i.order_id = o.id) AS item_count
-       FROM orders o ${where} ORDER BY o.id DESC LIMIT ?10 OFFSET ?11`,
+       FROM orders o ${ORDER_VOUCHER_JOIN_SQL} ${where} ORDER BY o.id DESC LIMIT ?11 OFFSET ?12`,
     ).bind(...filters, q.page_size, (q.page - 1) * q.page_size),
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM orders o ${where}`).bind(...filters),
+    env.DB.prepare(`SELECT COUNT(*) AS n FROM orders o ${ORDER_VOUCHER_JOIN_SQL} ${where}`).bind(...filters),
   ]);
   return ok({
-    items: items.results,
+    items: (items.results as (Record<string, unknown> & OrderVoucherColumns)[]).map(withVoucherSummary),
     total: (total.results[0] as { n: number }).n,
     page: q.page,
     page_size: q.page_size,

@@ -69,7 +69,7 @@ export function DeliveryNote({ order, company }: { order: OrderDetailData; compa
         </div>
         {order.discount_vnd > 0 && (
           <div className="flex justify-between">
-            <dt>Giảm giá</dt>
+            <dt>Giảm giá{order.voucher_code ? ` (${order.voucher_code})` : ''}</dt>
             <dd>-{formatVnd(order.discount_vnd)}</dd>
           </div>
         )}

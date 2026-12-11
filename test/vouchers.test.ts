@@ -340,4 +340,62 @@ describe('E-Voucher Campaigns & Unique Codes (bTaskee 2.000 mã)', () => {
     expect(paused.status).toBe(400);
     expect(paused.json.error).toContain('tạm ngưng');
   });
+
+  it('Đơn web áp mã trả kèm nguồn đối tác, tên chiến dịch, loại ưu đãi trong danh sách/chi tiết đơn & bộ lọc q/voucher_filter', async () => {
+    const createRes = await api(
+      env,
+      '/vouchers/campaigns',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          name: 'bTaskee Partner 40%',
+          partner_name: 'bTaskee',
+          discount_type: 'PERCENT',
+          discount_value: 40,
+          free_shipping: 1,
+          max_uses_per_code: 1,
+        }),
+      },
+      admin,
+    );
+    const campId = ((await createRes.json()) as any).data.id;
+    await api(
+      env,
+      `/vouchers/campaigns/${campId}/import`,
+      { method: 'POST', body: JSON.stringify({ codes: ['BTK-SOURCE-01'] }) },
+      admin,
+    );
+
+    const withVoucher = await postOrder({ voucher_code: 'BTK-SOURCE-01' });
+    expect(withVoucher.status).toBe(201);
+    const noVoucher = await postOrder({ customer_name: 'Anh Minh', items: [{ sku: DG, quantity: 1 }] });
+    expect(noVoucher.status).toBe(201);
+
+    const listAll = (await (await api(env, '/orders', {}, admin)).json()) as { data: { items: any[] } };
+    const matched = listAll.data.items.find((o) => o.order_code === withVoucher.json.order.order_code);
+    expect(matched).toMatchObject({
+      voucher_code: 'BTK-SOURCE-01',
+      voucher_campaign_id: campId,
+      voucher_campaign_name: 'bTaskee Partner 40%',
+      voucher_partner_name: 'bTaskee',
+      voucher_label: 'Giảm 40% + Freeship',
+    });
+
+    const detail = (await (await api(env, `/orders/${matched.id}`, {}, admin)).json()) as { data: any };
+    expect(detail.data).toMatchObject({
+      voucher_code: 'BTK-SOURCE-01',
+      voucher_partner_name: 'bTaskee',
+      voucher_campaign_name: 'bTaskee Partner 40%',
+      voucher_label: 'Giảm 40% + Freeship',
+    });
+
+    const filteredPartner = (await (await api(env, '/orders?q=bTaskee', {}, admin)).json()) as { data: { items: any[] } };
+    expect(filteredPartner.data.items.map((o) => o.order_code)).toEqual([withVoucher.json.order.order_code]);
+
+    const filteredUsed = (await (await api(env, '/orders?voucher_filter=USED', {}, admin)).json()) as { data: { items: any[] } };
+    expect(filteredUsed.data.items.map((o) => o.order_code)).toEqual([withVoucher.json.order.order_code]);
+
+    const filteredNone = (await (await api(env, '/orders?voucher_filter=NONE', {}, admin)).json()) as { data: { items: any[] } };
+    expect(filteredNone.data.items.map((o) => o.order_code)).toEqual([noVoucher.json.order.order_code]);
+  });
 });

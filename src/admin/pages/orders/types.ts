@@ -9,6 +9,11 @@ export interface OrderRow {
   subtotal_vnd: number;
   shipping_fee_vnd: number;
   discount_vnd: number;
+  voucher_code?: string;
+  voucher_campaign_id?: number | null;
+  voucher_campaign_name?: string | null;
+  voucher_partner_name?: string | null;
+  voucher_label?: string;
   total_amount: number;
   payment_method: string;
   payment_status: string;

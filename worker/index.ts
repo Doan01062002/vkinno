@@ -16,7 +16,7 @@ import { handleBlogPublic } from "./blog/public";
 import { handleProductsPublic } from "./products-public";
 import { loadResolvedCatalog, type BomComponentDetail, type ResolvedCatalogProduct } from "./lib/catalog";
 import { runBlogDaily } from "./blog/generate";
-import { evaluateVoucher } from "./lib/vouchers";
+import { evaluateVoucher, type ValidatedVoucher } from "./lib/vouchers";
 import { readPublicSiteConfig } from "./lib/site-config";
 
 const PANCAKE_SYNC_CRON = "*/15 * * * *";
@@ -565,6 +565,7 @@ export default {
         let discountVnd = 0;
         let appliedVoucher = "";
         let voucherFreeShipping = false;
+        let appliedVoucherInfo: ValidatedVoucher | null = null;
         if (voucherCode !== "") {
           const evalRes = await evaluateVoucher(
             env.DB,
@@ -582,6 +583,7 @@ export default {
           discountVnd = evalRes.voucher.discount_vnd;
           appliedVoucher = evalRes.voucher.code;
           voucherFreeShipping = evalRes.voucher.free_shipping;
+          appliedVoucherInfo = evalRes.voucher;
         }
 
         // Freeship rule: >= freeship_threshold_vnd BEFORE discount OR campaign enables free_shipping -> 0đ
@@ -652,6 +654,10 @@ export default {
           picking_guide_text: pickingGuideText,
           subtotal_vnd: subtotalVnd,
           discount_vnd: discountVnd,
+          voucher_code: appliedVoucher,
+          voucher_partner: appliedVoucherInfo?.partner_name || "",
+          voucher_campaign: appliedVoucherInfo?.campaign_name || "",
+          voucher_label: appliedVoucherInfo?.label || "",
           shipping_fee_vnd: shippingFeeVnd,
           total_amount: totalAmount,
           payment_method: paymentMethod,
@@ -664,10 +670,13 @@ export default {
           })),
         });
 
+        const voucherTelegramLine = appliedVoucherInfo
+          ? `\nƯu đãi: ${appliedVoucherInfo.partner_name ? `${appliedVoucherInfo.partner_name} · ` : ""}${appliedVoucherInfo.campaign_name} (${appliedVoucherInfo.label} · ${appliedVoucherInfo.code})`
+          : "";
         ctx.waitUntil(
           sendTelegramAlert(
             env,
-            `🛒 ĐƠN WEB MỚI #${orderCode}\nKhách: ${customerName} (${customerPhone})\nTổng: ${totalAmount.toLocaleString("vi-VN")}đ (${paymentMethod})\nNhặt kệ: ${pickingGuideText}\nĐ/c: ${shippingAddress}`
+            `🛒 ĐƠN WEB MỚI #${orderCode}\nKhách: ${customerName} (${customerPhone})\nTổng: ${totalAmount.toLocaleString("vi-VN")}đ (${paymentMethod})${voucherTelegramLine}\nNhặt kệ: ${pickingGuideText}\nĐ/c: ${shippingAddress}`
           )
         );
 

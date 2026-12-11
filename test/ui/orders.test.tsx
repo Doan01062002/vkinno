@@ -124,14 +124,38 @@ describe('Danh sách đơn', () => {
     fireEvent.change(screen.getByLabelText('Kênh'), { target: { value: 'ZALO' } });
     fireEvent.change(screen.getByLabelText('Trạng thái đơn'), { target: { value: 'PACKED' } });
     fireEvent.change(screen.getByLabelText('Thanh toán'), { target: { value: 'PARTIAL' } });
+    fireEvent.change(screen.getByLabelText('Mã ưu đãi'), { target: { value: 'USED' } });
     fireEvent.change(screen.getByLabelText('Từ ngày'), { target: { value: '2026-11-01' } });
     await waitFor(() => {
       const last = calls.filter((c) => c.path === '/orders').at(-1)!;
       expect(last.query.get('channel')).toBe('ZALO');
       expect(last.query.get('status')).toBe('PACKED');
       expect(last.query.get('payment_status')).toBe('PARTIAL');
+      expect(last.query.get('voucher_filter')).toBe('USED');
       expect(last.query.get('from')).toBe('2026-11-01');
     });
+  });
+
+  it('cột Kênh / Nguồn hiển thị nguồn đối tác, loại ưu đãi và mã giảm giá đã áp', async () => {
+    stubApi('ADMIN', {
+      'GET /orders': () =>
+        list([
+          order({
+            id: 19,
+            order_code: 'VK-BTK-19',
+            channel: 'WEB',
+            voucher_code: 'BT40-XYZ',
+            voucher_campaign_id: 3,
+            voucher_campaign_name: 'bTaskee E-Voucher 40%',
+            voucher_partner_name: 'bTaskee',
+            voucher_label: 'Giảm 40% + Freeship',
+          }),
+        ]),
+    });
+    open('/don-hang');
+    expect(await screen.findByText('VK-BTK-19')).toBeTruthy();
+    expect(screen.getByText('bTaskee')).toBeTruthy();
+    expect(screen.getByText(/Giảm 40% \+ Freeship · BT40-XYZ/)).toBeTruthy();
   });
 
   it('cột Thao tác: Đóng gói & Thu tiền nhanh ngay tại bảng và không bấm nhầm dòng', async () => {
@@ -477,6 +501,26 @@ describe('Chi tiết đơn', () => {
     open('/don-hang/5');
     const row = (await screen.findByText('Giảm giá', { selector: 'dt' })).parentElement!;
     expect(row.textContent).toBe(`Giảm giá${formatVnd(0)}`);
+  });
+
+  it('chi tiết đơn hiển thị rõ nguồn đối tác, chiến dịch và loại mã giảm giá đã áp', async () => {
+    stubApi('ADMIN', {
+      'GET /orders/5': () =>
+        order({
+          channel: 'WEB',
+          discount_vnd: 160000,
+          voucher_code: 'BT40-XYZ',
+          voucher_campaign_id: 3,
+          voucher_campaign_name: 'bTaskee E-Voucher 40%',
+          voucher_partner_name: 'bTaskee',
+          voucher_label: 'Giảm 40% + Freeship',
+        }),
+    });
+    open('/don-hang/5');
+    expect(await screen.findByText('Nguồn khách / Mã giảm giá')).toBeTruthy();
+    expect(screen.getByText('bTaskee')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'bTaskee E-Voucher 40%' }).getAttribute('href')).toBe('/quan-tri/khuyen-mai/3');
+    expect(screen.getByText(/bTaskee · Giảm 40% \+ Freeship/)).toBeTruthy();
   });
 
   it('lỗi máy chủ khi thu tiền hiện ngay trong hộp thoại', async () => {

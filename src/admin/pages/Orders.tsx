@@ -50,9 +50,28 @@ const BASE_COLUMNS: Column<OrderRow>[] = [
   },
   {
     key: 'channel',
-    header: 'Kênh',
-    className: '!px-2.5 2xl:!px-4 whitespace-nowrap',
-    cell: (o) => CHANNEL_LABELS[o.channel] ?? o.channel,
+    header: 'Kênh / Nguồn',
+    className: '!px-2.5 2xl:!px-4',
+    cell: (o) => {
+      const sourceText = o.voucher_partner_name || o.voucher_campaign_name;
+      const detailText = [o.voucher_label, o.voucher_code].filter(Boolean).join(' · ');
+      const fullTooltip = [o.voucher_partner_name, o.voucher_campaign_name, o.voucher_label, o.voucher_code].filter(Boolean).join(' · ');
+      return (
+        <div className="min-w-[96px]">
+          <span className="whitespace-nowrap">{CHANNEL_LABELS[o.channel] ?? o.channel}</span>
+          {(sourceText || detailText) && (
+            <div className="mt-0.5 flex max-w-[190px] items-center gap-1 truncate text-xs text-muted" title={fullTooltip}>
+              {sourceText && (
+                <span className="inline-flex shrink-0 items-center rounded bg-violet-50 px-1.5 py-0.5 text-[11px] font-medium text-violet-700 ring-1 ring-inset ring-violet-200 dark:bg-violet-950 dark:text-violet-300 dark:ring-violet-900">
+                  {sourceText}
+                </span>
+              )}
+              {detailText && <span className="truncate">{detailText}</span>}
+            </div>
+          )}
+        </div>
+      );
+    },
   },
   {
     key: 'item_count',
@@ -99,6 +118,7 @@ export function Orders() {
     return statusOptions('order').some((o) => o.value === s) ? s : '';
   });
   const [paymentFilter, setPaymentFilter] = useState('');
+  const [voucherFilter, setVoucherFilter] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
 
@@ -115,6 +135,7 @@ export function Orders() {
     channel,
     status,
     payment_status: paymentFilter,
+    voucher_filter: voucherFilter,
     from,
     to,
     stale_web: staleWeb ? '1' : '',
@@ -209,7 +230,7 @@ export function Orders() {
         loading={query.isFetching}
         onPageChange={setPage}
         onRowClick={(o) => navigate(`/don-hang/${o.id}`)}
-        search={{ value: q, placeholder: 'Tìm mã đơn, tên hoặc SĐT', onChange: reset(setQ) }}
+        search={{ value: q, placeholder: 'Tìm mã đơn, tên, SĐT hoặc mã giảm giá', onChange: reset(setQ) }}
         filters={
           <div className="flex flex-wrap gap-2">
             <select aria-label="Kênh" value={channel} onChange={(e) => reset(setChannel)(e.target.value)} className={`${inputClass} sm:w-36`}>
@@ -235,6 +256,11 @@ export function Orders() {
                   {o.label}
                 </option>
               ))}
+            </select>
+            <select aria-label="Mã ưu đãi" value={voucherFilter} onChange={(e) => reset(setVoucherFilter)(e.target.value)} className={`${inputClass} sm:w-40`}>
+              <option value="">Mọi ưu đãi</option>
+              <option value="USED">Có mã giảm giá</option>
+              <option value="NONE">Không dùng mã</option>
             </select>
             <input type="date" aria-label="Từ ngày" value={from} onChange={(e) => reset(setFrom)(e.target.value)} className={`${inputClass} sm:w-40`} />
             <input type="date" aria-label="Đến ngày" value={to} onChange={(e) => reset(setTo)(e.target.value)} className={`${inputClass} sm:w-40`} />
