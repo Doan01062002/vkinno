@@ -147,6 +147,39 @@ describe('Sản phẩm', () => {
     expect(body).not.toHaveProperty('cost_avg_vnd');
   });
 
+  it('cho phép tải lên nhiều ảnh phụ và xoá ảnh phụ ngay trên màn hình sửa sản phẩm', async () => {
+    let uploadIdx = 0;
+    const calls = stubApi('ADMIN', {
+      'GET /products/VK-001': () =>
+        product({
+          image_url: '/files/products/main.webp',
+          gallery_json: '["/files/products/old-1.webp"]',
+        }),
+      'POST /uploads/image': () => {
+        uploadIdx += 1;
+        return { key: `k${uploadIdx}`, url: `/files/products/new-${uploadIdx}.webp`, size: 12000 };
+      },
+      'PUT /products/VK-001': (req) => product({ gallery_json: (req.body as { gallery_json: string }).gallery_json }),
+    });
+    open('/san-pham/VK-001');
+
+    expect(await screen.findByAltText('Ảnh phụ 1')).toBeTruthy();
+    const input = screen.getByLabelText('Chọn ảnh phụ sản phẩm') as HTMLInputElement;
+    const f1 = new File(['a'], 'p1.jpg', { type: 'image/jpeg' });
+    const f2 = new File(['b'], 'p2.png', { type: 'image/png' });
+    fireEvent.change(input, { target: { files: [f1, f2] } });
+
+    expect(await screen.findByAltText('Ảnh phụ 2')).toBeTruthy();
+    expect(await screen.findByAltText('Ảnh phụ 3')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xoá ảnh phụ 1' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT' && c.path === '/products/VK-001')).toBe(true));
+    const putBody = calls.find((c) => c.method === 'PUT' && c.path === '/products/VK-001')?.body as { gallery_json: string };
+    expect(JSON.parse(putBody.gallery_json)).toEqual(['/files/products/new-1.webp', '/files/products/new-2.webp']);
+  });
+
   it('giá vốn bình quân chỉ hiện cho ADMIN và chỉ khi API trả về', async () => {
     stubApi('ADMIN', { 'GET /products/VK-001': () => product({ cost_avg_vnd: 82500 }) });
     open('/san-pham/VK-001');

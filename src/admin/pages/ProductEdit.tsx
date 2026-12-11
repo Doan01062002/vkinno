@@ -12,7 +12,7 @@ import { useMe } from '../lib/auth';
 import { formatNumber, formatVnd } from '../lib/format';
 import { CORE_UNIT_OPTIONS, UNIT_PRESETS, formatVariantLabel } from '../../shared/variants';
 import { BomEditor, type BomRow } from './products/BomEditor';
-import { ImageUploader } from './products/ImageUploader';
+import { GalleryUploader, ImageUploader } from './products/ImageUploader';
 import { VariantManager, type VariantListRow } from './products/VariantManager';
 
 const CATEGORY_PRESETS = [
@@ -72,7 +72,7 @@ interface FormValues {
   is_active: boolean;
   is_combo: boolean;
   image_url: string;
-  gallery: string;
+  gallery: string[];
   short_description: string;
   description: string;
   dwell_time_note: string;
@@ -102,7 +102,7 @@ const EMPTY: FormValues = {
   is_active: true,
   is_combo: false,
   image_url: '',
-  gallery: '',
+  gallery: [],
   short_description: '',
   description: '',
   dwell_time_note: '',
@@ -127,12 +127,12 @@ export function slugify(text: string): string {
     .replace(/^-+|-+$/g, '');
 }
 
-function parseGallery(json: string): string {
+function parseGallery(json: string): string[] {
   try {
     const arr: unknown = JSON.parse(json);
-    return Array.isArray(arr) ? arr.filter((x) => typeof x === 'string').join('\n') : '';
+    return Array.isArray(arr) ? arr.filter((x): x is string => typeof x === 'string' && x.trim() !== '') : [];
   } catch {
-    return '';
+    return [];
   }
 }
 
@@ -167,10 +167,7 @@ const toValues = (p: ProductDetail): FormValues => ({
 });
 
 function toBody(v: FormValues, creating: boolean) {
-  const gallery = v.gallery
-    .split('\n')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const gallery = v.gallery.map((s) => s.trim()).filter(Boolean);
   return {
     ...(creating ? { sku: v.sku.trim() } : {}),
     name: v.name.trim(),
@@ -252,6 +249,7 @@ function ProductForm({ product }: { product?: ProductDetail }) {
   });
 
   const imageUrl = watch('image_url');
+  const galleryUrls = watch('gallery');
   const isCombo = watch('is_combo');
   const skuVal = watch('sku');
   const volumeVal = watch('volume_ml');
@@ -579,13 +577,8 @@ function ProductForm({ product }: { product?: ProductDetail }) {
           <Field label="Ảnh sản phẩm" error={errors.image_url?.message}>
             <ImageUploader value={imageUrl} onChange={(url) => setValue('image_url', url, { shouldDirty: true })} />
           </Field>
-          <Field
-            label="Ảnh phụ"
-            htmlFor="p-gallery"
-            error={errors.gallery?.message}
-            hint="Mỗi dòng một đường dẫn ảnh."
-          >
-            <textarea id="p-gallery" rows={3} className={inputClass} {...register('gallery')} />
+          <Field label="Ảnh phụ" error={errors.gallery?.message}>
+            <GalleryUploader values={galleryUrls} onChange={(urls) => setValue('gallery', urls, { shouldDirty: true })} />
           </Field>
 
           <div className="flex flex-wrap gap-6">
