@@ -98,4 +98,31 @@ describe('DataTable', () => {
     rerender(<DataTable columns={columns} rows={[]} total={60} page={3} pageSize={50} onPageChange={onPageChange} />);
     expect(onPageChange).toHaveBeenCalledWith(2);
   });
+
+  it('khi bảng tràn ngang hỗ trợ giữ chuột kéo ngang và không kích hoạt nhầm onRowClick', () => {
+    const onRowClick = vi.fn();
+    const rows: Row[] = [{ id: 1, name: 'Đơn kéo ngang', total_vnd: 1000 }];
+    const { container } = render(
+      <DataTable columns={columns} rows={rows} total={1} page={1} onPageChange={() => {}} onRowClick={onRowClick} />,
+    );
+    const scroller = container.querySelector('.vk-drag-scroll') as HTMLDivElement;
+    Object.defineProperty(scroller, 'clientWidth', { value: 400, configurable: true });
+    Object.defineProperty(scroller, 'scrollWidth', { value: 900, configurable: true });
+    scroller.scrollLeft = 0;
+    fireEvent(window, new Event('resize'));
+    expect(scroller.className).toContain('cursor-grab');
+    expect(screen.getByText('Giữ chuột kéo ngang để xem thêm')).toBeTruthy();
+
+    const tr = screen.getByText('Đơn kéo ngang').closest('tr') as HTMLTableRowElement;
+    fireEvent.mouseDown(tr, { button: 0, clientX: 300 });
+    fireEvent.mouseMove(window, { clientX: 180 });
+    expect(scroller.scrollLeft).toBe(120);
+    fireEvent.mouseUp(window);
+    fireEvent.click(tr);
+    expect(onRowClick).not.toHaveBeenCalled();
+
+    // Click bình thường (không kéo) vẫn gọi onRowClick
+    fireEvent.click(tr);
+    expect(onRowClick).toHaveBeenCalledTimes(1);
+  });
 });

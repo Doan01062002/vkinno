@@ -61,6 +61,15 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Ẩn thanh trượt ngang mặc định cho bảng hỗ trợ kéo bằng chuột (bàn tay grab/grabbing). */
+.vk-drag-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.vk-drag-scroll::-webkit-scrollbar {
+  display: none;
+}
+
 /* Trang giấy của PrintFrame luôn nền trắng chữ đen, kể cả ở chế độ tối. */
 .vk-print-area {
   --vk-surface: #ffffff;

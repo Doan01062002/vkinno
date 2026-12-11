@@ -1,5 +1,5 @@
-import { ChevronLeft, ChevronRight, Inbox, Loader2, Search } from 'lucide-react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight, Hand, Inbox, Loader2, Search } from 'lucide-react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import type { ListResult } from '../lib/api';
 import { formatNumber } from '../lib/format';
 import { inputClass } from './Field';
@@ -129,6 +129,92 @@ export function DataTable<T>({
     if (!loading && page > pageCount) onPageChangeRef.current(pageCount);
   }, [loading, page, pageCount]);
 
+  // Hỗ trợ giữ chuột trái kéo ngang (bàn tay grab/grabbing) thay cho thanh trượt khi bảng tràn ngang.
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollX, setCanScrollX] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const dragStateRef = useRef<{ active: boolean; startX: number; startLeft: number; moved: boolean }>({
+    active: false,
+    startX: 0,
+    startLeft: 0,
+    moved: false,
+  });
+  const suppressClickRef = useRef(false);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const measure = () => setCanScrollX(el.scrollWidth > el.clientWidth + 1);
+    measure();
+    window.addEventListener('resize', measure);
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    if (ro) {
+      ro.observe(el);
+      if (el.firstElementChild) ro.observe(el.firstElementChild);
+    }
+    return () => {
+      window.removeEventListener('resize', measure);
+      ro?.disconnect();
+    };
+  }, [rows, columns]);
+
+  useEffect(() => {
+    const handleMouseMove = (e: globalThis.MouseEvent) => {
+      const st = dragStateRef.current;
+      const el = scrollRef.current;
+      if (!st.active || !el) return;
+      const dx = e.clientX - st.startX;
+      if (!st.moved && Math.abs(dx) > 5) {
+        st.moved = true;
+        setDragging(true);
+      }
+      if (st.moved) {
+        el.scrollLeft = st.startLeft - dx;
+      }
+    };
+    const handleMouseUp = () => {
+      const st = dragStateRef.current;
+      if (!st.active) return;
+      const wasMoved = st.moved;
+      st.active = false;
+      st.moved = false;
+      setDragging(false);
+      if (wasMoved) {
+        suppressClickRef.current = true;
+        window.setTimeout(() => {
+          suppressClickRef.current = false;
+        }, 0);
+      }
+    };
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, []);
+
+  const handleMouseDown = (e: MouseEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, a, input, select, textarea, [role="button"], [role="menuitem"], [data-no-drag]')) return;
+    const el = scrollRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth + 1) return;
+    dragStateRef.current = {
+      active: true,
+      startX: e.clientX,
+      startLeft: el.scrollLeft,
+      moved: false,
+    };
+  };
+
+  const handleClickCapture = (e: MouseEvent<HTMLDivElement>) => {
+    if (!suppressClickRef.current) return;
+    suppressClickRef.current = false;
+    e.stopPropagation();
+    e.preventDefault();
+  };
+
   return (
     <div className="overflow-hidden rounded-xl border border-line bg-surface shadow-sm">
       {showToolbar && (
@@ -141,7 +227,12 @@ export function DataTable<T>({
         </div>
       )}
 
-      <div className="relative overflow-x-auto">
+      <div
+        ref={scrollRef}
+        onMouseDown={handleMouseDown}
+        onClickCapture={handleClickCapture}
+        className={`vk-drag-scroll relative overflow-x-auto ${canScrollX ? (dragging ? 'cursor-grabbing select-none' : 'cursor-grab') : ''}`}
+      >
         <table className="w-full min-w-[640px] border-collapse text-sm">
           <thead>
             <tr className="border-b border-line bg-subtle/60">
@@ -171,7 +262,7 @@ export function DataTable<T>({
                       }
                     : undefined
                 }
-                className={`border-b border-line last:border-b-0 ${onRowClick ? 'cursor-pointer hover:bg-subtle focus-visible:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary' : ''} ${loading ? 'opacity-60' : ''}`}
+                className={`border-b border-line last:border-b-0 ${onRowClick ? `${canScrollX ? '' : 'cursor-pointer '}hover:bg-subtle focus-visible:bg-subtle focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary` : ''} ${loading ? 'opacity-60' : ''}`}
               >
                 {columns.map((c) => (
                   <td key={c.key} className={`px-4 py-3 align-middle text-fg ${ALIGN[c.align ?? 'left']} ${c.className ?? ''}`}>
@@ -201,9 +292,17 @@ export function DataTable<T>({
       </div>
 
       <div className="flex flex-col gap-2 border-t border-line px-4 py-3 text-sm text-muted sm:flex-row sm:items-center sm:justify-between">
-        <span>
-          {total === 0 ? 'Không có kết quả' : `Hiển thị ${formatNumber(from)}–${formatNumber(to)} / ${formatNumber(total)}`}
-        </span>
+        <div className="flex flex-wrap items-center gap-3">
+          <span>
+            {total === 0 ? 'Không có kết quả' : `Hiển thị ${formatNumber(from)}–${formatNumber(to)} / ${formatNumber(total)}`}
+          </span>
+          {canScrollX && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-subtle px-2 py-0.5 text-xs text-muted">
+              <Hand size={12} aria-hidden />
+              Giữ chuột kéo ngang để xem thêm
+            </span>
+          )}
+        </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
