@@ -11,10 +11,15 @@
 config/
 
 # Build, Dependencies & Cloudflare/Astro Runtime
+node_modules
 node_modules/
+dist
 dist/
+.astro
 .astro/
+.wrangler
 .wrangler/
+.vercel
 .vercel/
 
 # OS & Logs
