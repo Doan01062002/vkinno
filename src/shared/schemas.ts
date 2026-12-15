@@ -375,3 +375,28 @@ export const voucherImportInput = z.object({
 export const voucherCodeListQuery = pageQuerySchema.extend({
   status: z.enum(['UNUSED', 'USED', 'DISABLED']).optional(),
 });
+
+// ---------------------------------------------------------------------------
+// Đánh giá sản phẩm
+// ---------------------------------------------------------------------------
+
+export const reviewStatusSchema = z.enum(['VISIBLE', 'HIDDEN']);
+
+export const reviewListQuery = pageQuerySchema.extend({
+  status: reviewStatusSchema.optional(),
+  rating: z.coerce.number().int().min(1).max(5).optional(),
+  sku: z.string().trim().max(64).optional(),
+});
+
+export const reviewUpdateInput = z
+  .object({
+    rating: z.number().int().min(1).max(5).optional(),
+    reviewer_name: z.string().trim().min(1, 'Vui lòng nhập tên người đánh giá').max(80).optional(),
+    title: z.string().trim().max(120).optional(),
+    comment: z.string().trim().max(1500).optional(),
+    admin_reply: z.string().trim().max(1000).optional(),
+    status: reviewStatusSchema.optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, 'Vui lòng chọn ít nhất một thông tin cần cập nhật.');
+
+export type ReviewUpdateInput = z.infer<typeof reviewUpdateInput>;

@@ -1,4 +1,4 @@
-export type StatusKind = 'order' | 'payment' | 'doc' | 'quote' | 'voucher';
+export type StatusKind = 'order' | 'payment' | 'doc' | 'quote' | 'voucher' | 'review';
 
 type Tone = 'gray' | 'blue' | 'amber' | 'violet' | 'green' | 'red';
 
@@ -34,6 +34,10 @@ export const STATUS_LABELS: Record<StatusKind, Record<string, { label: string; t
     UNUSED: { label: 'Chưa dùng', tone: 'blue' },
     USED: { label: 'Đã dùng', tone: 'green' },
     DISABLED: { label: 'Đã khoá', tone: 'red' },
+  },
+  review: {
+    VISIBLE: { label: 'Hiển thị', tone: 'green' },
+    HIDDEN: { label: 'Đang ẩn', tone: 'gray' },
   },
 };
 

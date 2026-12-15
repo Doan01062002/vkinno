@@ -146,4 +146,105 @@ const schema = "__VK_SCHEMA__" as unknown as Record<string, unknown>;
       video.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
     });
   });
+
+  // Đánh giá sản phẩm: lọc theo số sao và tải thêm trang
+  const reviewsSection = document.querySelector<HTMLElement>("[data-reviews-section]");
+  const reviewsListEl = document.getElementById("reviews-list");
+  let loadMoreReviewsBtn = document.getElementById("btn-load-more-reviews") as HTMLButtonElement | null;
+  let activeRatingFilter = "";
+  let reviewPage = 1;
+
+  function escHtml(s: string): string {
+    return s
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function formatReviewDateClient(sqlDate: string): string {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(sqlDate || "");
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : sqlDate || "";
+  }
+
+  function starsHtml(rating: number): string {
+    const filled = Math.max(0, Math.min(5, Math.round(rating)));
+    return Array.from({ length: 5 }, (_, i) => {
+      const color = i < filled ? "text-[#F59E0B] fill-current" : "text-[#CBD5E1]";
+      return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="${i < filled ? "currentColor" : "none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" class="inline-block w-[1em] h-[1em] shrink-0 text-sm ${color}"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>`;
+    }).join("");
+  }
+
+  function renderClientReviewCard(r: any): string {
+    return `<article class="p-4 sm:p-5 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] space-y-2.5" data-review-item data-rating="${Number(r.rating || 5)}">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <strong class="text-sm font-extrabold text-[#0F172A]">${escHtml(String(r.reviewer_name || ""))}</strong>
+          ${r.phone_masked ? `<span class="text-xs font-semibold text-[#64748B] tabular-nums">(${escHtml(String(r.phone_masked))})</span>` : ""}
+          ${r.is_verified ? `<span class="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] px-2 py-0.5 rounded-full">✓ Đã mua hàng</span>` : ""}
+        </div>
+        <span class="text-xs font-medium text-[#64748B] tabular-nums">${escHtml(formatReviewDateClient(String(r.created_at || "")))}</span>
+      </div>
+      <div class="flex items-center gap-1" aria-label="${Number(r.rating || 5)} trên 5 sao">${starsHtml(Number(r.rating || 5))}</div>
+      ${r.title ? `<p class="text-sm font-bold text-[#0F172A]">${escHtml(String(r.title))}</p>` : ""}
+      ${r.comment ? `<p class="text-sm text-[#334155] leading-relaxed whitespace-pre-line">${escHtml(String(r.comment))}</p>` : ""}
+      ${
+        r.admin_reply
+          ? `<div class="mt-2 p-3 rounded-xl bg-white border border-[#E2E8F0] text-xs sm:text-sm space-y-1">
+              <p class="font-extrabold text-[#1E2B6B]">Phản hồi từ VKINNO:</p>
+              <p class="text-[#334155] whitespace-pre-line">${escHtml(String(r.admin_reply))}</p>
+            </div>`
+          : ""
+      }
+    </article>`;
+  }
+
+  async function fetchReviewsPage(page: number, append: boolean) {
+    const sku = reviewsSection?.getAttribute("data-sku") || pdp?.sku || "";
+    if (!sku || !reviewsListEl) return;
+    const qs = new URLSearchParams({ sku, page: String(page), page_size: "10" });
+    if (activeRatingFilter) qs.set("rating", activeRatingFilter);
+    try {
+      const res = await fetch(`/api/reviews?${qs.toString()}`);
+      const data = (await res.json()) as any;
+      if (!res.ok || !data.ok) return;
+      const rows = Array.isArray(data.reviews) ? data.reviews : [];
+      if (append) {
+        reviewsListEl.insertAdjacentHTML("beforeend", rows.map(renderClientReviewCard).join(""));
+      } else if (rows.length > 0) {
+        reviewsListEl.innerHTML = rows.map(renderClientReviewCard).join("");
+      } else {
+        reviewsListEl.innerHTML = `<div class="text-center py-8 px-4 rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] text-sm font-semibold text-[#475569]">Không có đánh giá nào khớp bộ lọc số sao này.</div>`;
+      }
+      const loadedCount = reviewsListEl.querySelectorAll("[data-review-item]").length;
+      if (loadMoreReviewsBtn) {
+        if (loadedCount < Number(data.total || 0)) {
+          loadMoreReviewsBtn.classList.remove("hidden");
+          loadMoreReviewsBtn.setAttribute("data-next-page", String(page + 1));
+        } else {
+          loadMoreReviewsBtn.classList.add("hidden");
+        }
+      }
+    } catch {}
+  }
+
+  document.querySelectorAll<HTMLButtonElement>("[data-review-filter-bar] [data-review-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeRatingFilter = btn.getAttribute("data-review-filter") || "";
+      reviewPage = 1;
+      document.querySelectorAll<HTMLButtonElement>("[data-review-filter-bar] [data-review-filter]").forEach((b) => {
+        const isOn = (b.getAttribute("data-review-filter") || "") === activeRatingFilter;
+        b.className = isOn
+          ? "min-h-[38px] px-3 py-1.5 rounded-xl border text-xs transition-colors cursor-pointer bg-[#FFF7ED] text-[#9A3412] border-[#FF8A15] font-extrabold"
+          : "min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] hover:border-[#CBD5E1]";
+      });
+      void fetchReviewsPage(1, false);
+    });
+  });
+
+  loadMoreReviewsBtn?.addEventListener("click", () => {
+    reviewPage += 1;
+    void fetchReviewsPage(reviewPage, true);
+  });
 </script>

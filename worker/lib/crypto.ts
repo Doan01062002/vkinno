@@ -37,3 +37,8 @@ export async function hmacSign(message: string, secret: string): Promise<string>
   const sig = await crypto.subtle.sign("HMAC", key, enc.encode(message));
   return toHex(sig);
 }
+
+/** Băm SĐT bằng HMAC-SHA256 (không lưu SĐT thô trong bảng đánh giá). */
+export async function hashPhoneForReview(normalizedPhone: string, secret?: string): Promise<string> {
+  return hmacSign(`vkinno:review-phone:v1:${normalizedPhone}`, secret || "vkinno-review-pepper-v1");
+}

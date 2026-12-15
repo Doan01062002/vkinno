@@ -1,7 +1,8 @@
 /// <reference types="@cloudflare/workers-types" />
 import type { Env } from "./lib/env";
-import { timingSafeCompare } from "./lib/crypto";
-import { isValidVnPhone, normalizeVnPhone } from "./lib/phone";
+import { timingSafeCompare, hashPhoneForReview } from "./lib/crypto";
+import { isValidVnPhone, maskPhone, normalizeVnPhone } from "./lib/phone";
+import { getOrderReviewsMap, getReviewSummaryAndList } from "./lib/reviews";
 import { ApiError } from "./lib/http";
 import { createOrder } from "./admin/orders";
 import { addPaymentStmts } from "./admin/payments";
@@ -785,12 +786,18 @@ export default {
           );
         }
 
-        const { results: items } = await env.DB.prepare(
-          `SELECT sku, product_name, unit_price, quantity, line_total
-           FROM order_items WHERE order_id = ?`
-        )
-          .bind(order.id)
-          .all<Record<string, unknown>>();
+        const [{ results: items }, reviewMap] = await Promise.all([
+          env.DB.prepare(
+            `SELECT oi.sku, oi.product_name, oi.unit_price, oi.quantity, oi.line_total,
+                    COALESCE(p.slug, '') AS product_slug
+             FROM order_items oi
+             LEFT JOIN products p ON p.sku = oi.sku
+             WHERE oi.order_id = ?`
+          )
+            .bind(order.id)
+            .all<Record<string, unknown>>(),
+          getOrderReviewsMap(env.DB, Number(order.id)),
+        ]);
 
         const qrUrl =
           order.payment_method === "VIETQR" && order.payment_status !== "PAID"
@@ -800,8 +807,7 @@ export default {
               )
             : null;
 
-        const maskedPhone =
-          phone.length >= 7 ? `${phone.slice(0, 4)}***${phone.slice(-3)}` : phone;
+        const maskedPhone = maskPhone(phone);
 
         return jsonResponse({
           ok: true,
@@ -826,6 +832,7 @@ export default {
             paid_amount: order.paid_amount,
             paid_amount_vnd: Number(order.paid_amount || 0),
             order_status: order.order_status,
+            can_review: order.order_status === "COMPLETED",
             created_at: order.created_at,
             updated_at: order.updated_at,
             qr_url: qrUrl,
@@ -834,9 +841,203 @@ export default {
               ...it,
               unit_price_vnd: Number(it.unit_price),
               line_total_vnd: Number(it.line_total),
+              review: reviewMap.get(String(it.sku)) ?? null,
             })),
           },
         });
+      }
+
+      // ======================================================================
+      // 4b. PUBLIC PRODUCT REVIEWS: GET /api/reviews | POST /api/reviews
+      // ======================================================================
+      if (path === "/api/reviews" && method === "GET") {
+        if (!checkRateLimit(`reviews:get:${clientIp}`, 60, 60_000)) {
+          return jsonResponse({ ok: false, error: "Bạn thao tác quá nhanh, vui lòng thử lại sau 1 phút." }, 429);
+        }
+        const sku = (url.searchParams.get("sku") || "").trim();
+        if (!sku || sku.length > 64) {
+          return jsonResponse({ ok: false, error: "Thiếu mã sản phẩm (sku) hợp lệ." }, 400);
+        }
+        const page = Math.max(1, parseInt(url.searchParams.get("page") || "1", 10) || 1);
+        const pageSize = Math.min(50, Math.max(1, parseInt(url.searchParams.get("page_size") || "10", 10) || 10));
+        const rawRating = url.searchParams.get("rating");
+        let rating: number | undefined;
+        if (rawRating !== null && rawRating !== "") {
+          const parsedRating = Number(rawRating);
+          if (!Number.isInteger(parsedRating) || parsedRating < 1 || parsedRating > 5) {
+            return jsonResponse({ ok: false, error: "Bộ lọc số sao không hợp lệ (1–5)." }, 400);
+          }
+          rating = parsedRating;
+        }
+        const { summary, reviews, filteredTotal } = await getReviewSummaryAndList(env.DB, sku, {
+          page,
+          pageSize,
+          rating,
+        });
+        return jsonResponse({
+          ok: true,
+          sku,
+          summary,
+          reviews,
+          page,
+          page_size: pageSize,
+          total: filteredTotal,
+        });
+      }
+
+      if (path === "/api/reviews" && method === "POST") {
+        if (!checkRateLimit(`reviews:post:${clientIp}`, 10, 60_000)) {
+          return jsonResponse(
+            { ok: false, error: "Bạn gửi đánh giá quá nhanh, vui lòng thử lại sau 1 phút." },
+            429
+          );
+        }
+        const parsed = await readJsonSafe<Record<string, unknown>>(request, MAX_PUBLIC_BODY_BYTES);
+        if (!parsed.ok) return jsonResponse({ ok: false, error: parsed.error }, parsed.status);
+        const body = parsed.data;
+
+        if (typeof body.website_url_trap === "string" && body.website_url_trap.trim() !== "") {
+          return jsonResponse({ ok: false, error: "Yêu cầu không hợp lệ." }, 400);
+        }
+
+        const orderCode = String(body.order_code || "").trim().toUpperCase();
+        const phone = normalizeVnPhone(body.customer_phone ?? body.phone);
+        const sku = String(body.sku || "").trim();
+        const rating = Number(body.rating);
+        const reviewerNameInput = String(body.reviewer_name || "").trim().slice(0, 80);
+        const title = String(body.title || "").trim().slice(0, 120);
+        const comment = String(body.comment || "").trim().slice(0, 1500);
+
+        if (!/^VK[A-Z0-9]{4,16}$/.test(orderCode)) {
+          return jsonResponse({ ok: false, error: "Mã đơn hàng không hợp lệ (VD: VK2408)." }, 400);
+        }
+        if (!isValidVnPhone(phone)) {
+          return jsonResponse(
+            { ok: false, error: "Số điện thoại nhận hàng không hợp lệ (10 số, bắt đầu bằng 0)." },
+            400
+          );
+        }
+        if (!sku || sku.length > 64) {
+          return jsonResponse({ ok: false, error: "Thiếu mã sản phẩm cần đánh giá." }, 400);
+        }
+        if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+          return jsonResponse({ ok: false, error: "Vui lòng chọn số sao đánh giá từ 1 đến 5." }, 400);
+        }
+
+        if (!checkRateLimit(`reviews:order:${orderCode}:${phone}`, 6, 300_000)) {
+          return jsonResponse(
+            { ok: false, error: "Bạn gửi đánh giá cho đơn hàng này quá nhanh, vui lòng thử lại sau ít phút." },
+            429
+          );
+        }
+
+        const order = await env.DB.prepare(
+          `SELECT id, order_code, customer_name, order_status
+           FROM orders WHERE order_code = ? AND customer_phone = ?`
+        )
+          .bind(orderCode, phone)
+          .first<{ id: number; order_code: string; customer_name: string; order_status: string }>();
+
+        if (!order) {
+          return jsonResponse(
+            { ok: false, error: "Không tìm thấy đơn hàng khớp với Mã đơn và Số điện thoại này." },
+            404
+          );
+        }
+        if (order.order_status === "CANCELLED" || order.order_status === "RETURNED") {
+          return jsonResponse(
+            { ok: false, error: "Đơn hàng đã hủy hoặc hoàn trả không thể gửi đánh giá." },
+            400
+          );
+        }
+        if (order.order_status !== "COMPLETED") {
+          return jsonResponse(
+            { ok: false, error: "Chỉ đơn hàng đã giao thành công mới có thể gửi đánh giá sản phẩm." },
+            400
+          );
+        }
+
+        const item = await env.DB.prepare(
+          `SELECT id, sku, product_name FROM order_items WHERE order_id = ? AND sku = ?`
+        )
+          .bind(order.id, sku)
+          .first<{ id: number; sku: string; product_name: string }>();
+
+        if (!item) {
+          return jsonResponse(
+            { ok: false, error: "Sản phẩm này không nằm trong đơn hàng của bạn." },
+            400
+          );
+        }
+
+        const existing = await env.DB.prepare(
+          `SELECT id FROM product_reviews WHERE order_id = ? AND sku = ?`
+        )
+          .bind(order.id, sku)
+          .first<{ id: number }>();
+        if (existing) {
+          return jsonResponse(
+            { ok: false, error: `Bạn đã đánh giá sản phẩm này cho đơn hàng ${order.order_code} rồi.` },
+            409
+          );
+        }
+
+        const [phoneHash] = await Promise.all([
+          hashPhoneForReview(phone, env.ADMIN_SESSION_SECRET),
+        ]);
+        const phoneMasked = maskPhone(phone);
+        const reviewerName =
+          reviewerNameInput.length >= 2
+            ? reviewerNameInput
+            : String(order.customer_name || "Khách hàng VKINNO").trim().slice(0, 80) || "Khách hàng VKINNO";
+
+        let reviewId: number;
+        try {
+          const ins = await env.DB.prepare(
+            `INSERT INTO product_reviews (
+              sku, order_id, order_code, reviewer_name, phone_hash, phone_masked,
+              rating, title, comment, status, is_verified
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'VISIBLE', 1)`
+          )
+            .bind(
+              sku,
+              order.id,
+              order.order_code,
+              reviewerName,
+              phoneHash,
+              phoneMasked,
+              rating,
+              title,
+              comment
+            )
+            .run();
+          reviewId = Number(ins.meta.last_row_id);
+        } catch (e) {
+          if (isUniqueError(e, "order_id") || isUniqueError(e, "product_reviews")) {
+            return jsonResponse(
+              { ok: false, error: `Bạn đã đánh giá sản phẩm này cho đơn hàng ${order.order_code} rồi.` },
+              409
+            );
+          }
+          throw e;
+        }
+
+        const createdReview = await env.DB.prepare(
+          `SELECT id, sku, reviewer_name, phone_masked, rating, title, comment,
+                  admin_reply, admin_reply_at, is_verified, created_at
+           FROM product_reviews WHERE id = ?`
+        )
+          .bind(reviewId)
+          .first<Record<string, unknown>>();
+
+        ctx.waitUntil(
+          sendTelegramAlert(
+            env,
+            `⭐ ĐÁNH GIÁ MỚI (${rating}/5★) · Đơn #${order.order_code}\nSản phẩm: ${item.product_name} (${sku})\nKhách: ${reviewerName} (${phoneMasked})${comment ? `\nNội dung: ${comment.slice(0, 200)}` : ""}`
+          )
+        );
+
+        return jsonResponse({ ok: true, review: createdReview }, 201);
       }
 
       // ======================================================================

@@ -5,6 +5,12 @@ import { SITE_CONFIG } from '../src/data/siteConfig';
 import { svg } from '../src/shared/icons';
 import { VOLUME_BUCKET_LABELS, VOLUME_BUCKET_ORDER, formatVariantLabel, getVolumeBucket, sortVariants, type VolumeBucket } from '../src/shared/variants';
 import { readPublicSiteConfig } from './lib/site-config';
+import {
+  getReviewSummariesBySkus,
+  getReviewSummaryAndList,
+  type PublicReview,
+  type ReviewSummary,
+} from './lib/reviews';
 import type { Env } from './lib/env';
 import { esc, jsonForScript } from './blog/html';
 import { SITE_URL, fillShell } from './blog/render';
@@ -52,7 +58,125 @@ function renderBreadcrumb(items: { label: string; href?: string }[]): string {
     .join('')}</ol></nav>`;
 }
 
-function renderProductCard(p: ResolvedCatalogProduct): string {
+function formatReviewDate(sqlDate: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(sqlDate || '');
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : sqlDate || '';
+}
+
+function renderStars(rating: number, sizeClass = 'text-sm'): string {
+  const filled = Math.max(0, Math.min(5, Math.round(rating)));
+  return Array.from({ length: 5 }, (_, idx) =>
+    idx < filled
+      ? svg('star-filled', `${sizeClass} text-[#F59E0B]`)
+      : svg('star', `${sizeClass} text-[#CBD5E1]`),
+  ).join('');
+}
+
+function renderReviewCard(r: PublicReview): string {
+  return `<article class="p-4 sm:p-5 rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] space-y-2.5" data-review-item data-rating="${r.rating}">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <strong class="text-sm font-extrabold text-[#0F172A]">${esc(r.reviewer_name)}</strong>
+        ${r.phone_masked ? `<span class="text-xs font-semibold text-[#64748B] tabular-nums">(${esc(r.phone_masked)})</span>` : ''}
+        ${r.is_verified === 1 ? `<span class="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#047857] bg-[#ECFDF5] border border-[#A7F3D0] px-2 py-0.5 rounded-full">${svg('circle-check', 'text-xs')} Đã mua hàng</span>` : ''}
+      </div>
+      <span class="text-xs font-medium text-[#64748B] tabular-nums">${esc(formatReviewDate(r.created_at))}</span>
+    </div>
+    <div class="flex items-center gap-1" aria-label="${r.rating} trên 5 sao">${renderStars(r.rating, 'text-sm')}</div>
+    ${r.title ? `<p class="text-sm font-bold text-[#0F172A]">${esc(r.title)}</p>` : ''}
+    ${r.comment ? `<p class="text-sm text-[#334155] leading-relaxed whitespace-pre-line">${esc(r.comment)}</p>` : ''}
+    ${
+      r.admin_reply
+        ? `<div class="mt-2 p-3 rounded-xl bg-white border border-[#E2E8F0] text-xs sm:text-sm space-y-1">
+            <p class="font-extrabold text-[#1E2B6B]">Phản hồi từ VKINNO:</p>
+            <p class="text-[#334155] whitespace-pre-line">${esc(r.admin_reply)}</p>
+          </div>`
+        : ''
+    }
+  </article>`;
+}
+
+function renderReviewsSection(sku: string, summary: ReviewSummary, reviews: PublicReview[]): string {
+  const hasReviews = summary.total > 0;
+  const bars = (['5', '4', '3', '2', '1'] as const)
+    .map((star) => {
+      const count = summary.breakdown[star] || 0;
+      const pct = hasReviews ? Math.round((count / summary.total) * 100) : 0;
+      return `<button type="button" data-review-filter="${star}" class="w-full flex items-center gap-2.5 text-xs group cursor-pointer hover:bg-[#F8FAFC] rounded-lg px-2 py-1 transition-colors">
+        <span class="font-bold text-[#0F172A] w-10 text-left shrink-0 tabular-nums">${star} sao</span>
+        <span class="flex-1 h-2 rounded-full bg-[#E2E8F0] overflow-hidden">
+          <span class="block h-full rounded-full bg-[#F59E0B] transition-all" style="width:${pct}%"></span>
+        </span>
+        <span class="w-8 text-right font-semibold text-[#475569] tabular-nums">${count}</span>
+      </button>`;
+    })
+    .join('');
+
+  const filterPills = [
+    { val: '', label: `Tất cả (${summary.total})` },
+    ...(['5', '4', '3', '2', '1'] as const).map((s) => ({
+      val: s,
+      label: `${s} sao (${summary.breakdown[s] || 0})`,
+    })),
+  ]
+    .map(
+      (f, idx) => `<button type="button" data-review-filter="${esc(f.val)}" class="min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer ${
+        idx === 0
+          ? 'bg-[#FFF7ED] text-[#9A3412] border-[#FF8A15] font-extrabold'
+          : 'bg-[#F8FAFC] text-[#475569] border-[#E2E8F0] hover:border-[#CBD5E1]'
+      }">${esc(f.label)}</button>`,
+    )
+    .join('');
+
+  return `<section id="danh-gia-san-pham" data-reviews-section data-sku="${esc(sku)}" data-total="${summary.total}" class="bg-white p-6 sm:p-8 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-6">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+      <div>
+        <h2 class="text-base sm:text-lg font-extrabold text-[#0F172A] uppercase tracking-wider font-montserrat">Đánh giá từ khách hàng đã mua</h2>
+        <p class="text-xs sm:text-sm text-[#475569] mt-0.5">Chỉ khách có đơn hàng giao thành công tại VKINNO mới có thể gửi đánh giá.</p>
+      </div>
+      <a href="/tai-khoan" class="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-xl bg-[#EEF2FF] hover:bg-[#FF8A15] text-[#1E2B6B] hover:text-[#0F1638] text-xs font-extrabold uppercase tracking-wide transition-colors shrink-0">
+        Gửi đánh giá đơn hàng →
+      </a>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-[220px_1fr] gap-6 items-center bg-[#F8FAFC] p-4 sm:p-5 rounded-2xl border border-[#E2E8F0]">
+      <div class="text-center md:border-r md:border-[#E2E8F0] md:pr-6 space-y-1.5">
+        <div class="text-3xl sm:text-4xl font-black text-[#0F172A] font-montserrat tabular-nums">${hasReviews ? summary.average.toFixed(1) : '0.0'}<span class="text-base font-bold text-[#64748B]"> / 5</span></div>
+        <div class="flex items-center justify-center gap-1">${renderStars(hasReviews ? summary.average : 0, 'text-base')}</div>
+        <p class="text-xs font-bold text-[#475569] tabular-nums">${hasReviews ? `${summary.total} đánh giá đã xác thực` : 'Chưa có đánh giá nào'}</p>
+      </div>
+      <div class="space-y-1">${bars}</div>
+    </div>
+
+    ${hasReviews ? `<div class="flex flex-wrap gap-2" data-review-filter-bar>${filterPills}</div>` : ''}
+
+    <div id="reviews-list" class="space-y-4">
+      ${
+        reviews.length > 0
+          ? reviews.map(renderReviewCard).join('')
+          : `<div class="text-center py-8 px-4 rounded-2xl border border-dashed border-[#CBD5E1] bg-[#F8FAFC] space-y-2">
+              <p class="text-sm font-bold text-[#0F172A]">Chưa có đánh giá nào cho sản phẩm này.</p>
+              <p class="text-xs text-[#475569]">Đã nhận hàng? Tra cứu đơn hàng bằng mã đơn + SĐT tại trang Tra cứu đơn hàng để chia sẻ trải nghiệm thực tế của bạn.</p>
+            </div>`
+      }
+    </div>
+
+    ${
+      summary.total > reviews.length
+        ? `<div class="text-center pt-2">
+            <button type="button" id="btn-load-more-reviews" data-next-page="2" class="min-h-[44px] px-5 py-2.5 rounded-xl border border-[#CBD5E1] bg-white hover:bg-[#F8FAFC] text-xs font-extrabold uppercase tracking-wider text-[#1E2B6B] cursor-pointer transition-colors">
+              Xem thêm đánh giá
+            </button>
+          </div>`
+        : ''
+    }
+  </section>`;
+}
+
+function renderProductCard(
+  p: ResolvedCatalogProduct,
+  ratingStat?: { average: number; total: number },
+): string {
   const disc = discountPct(p);
   const href = `/san-pham/${esc(p.slug)}`;
   const meta = p.volume_ml >= 5000 ? `${esc(p.brand)} · Can 5L VAT 8%` : esc(p.brand || 'VKINNO');
@@ -78,6 +202,15 @@ function renderProductCard(p: ResolvedCatalogProduct): string {
       <h3 class="text-slate-900 font-display font-bold text-sm line-clamp-2 leading-snug">
         <a href="${href}" data-live-link="${esc(p.sku)}" data-live-name="${esc(p.sku)}" class="hover:text-[#1E2B6B] transition-colors">${esc(p.name)}</a>
       </h3>
+      ${
+        ratingStat && ratingStat.total > 0
+          ? `<div class="flex items-center gap-1 text-xs font-bold text-[#475569] tabular-nums" data-card-rating="${esc(p.sku)}">
+              ${svg('star-filled', 'text-xs text-[#F59E0B]')}
+              <span class="text-[#0F172A]">${ratingStat.average.toFixed(1)}</span>
+              <span class="text-[#64748B]">(${ratingStat.total})</span>
+            </div>`
+          : ''
+      }
     </div>
     <div class="pt-1 space-y-2.5">
       <div class="flex items-baseline gap-2 flex-wrap">
@@ -105,6 +238,7 @@ function renderProductCard(p: ResolvedCatalogProduct): string {
 export function renderCatalogBody(
   activeProducts: ResolvedCatalogProduct[],
   freeshipThreshold: number,
+  reviewStatsMap: Map<string, { average: number; total: number }> = new Map(),
 ): string {
   const catMap = new Map<string, { id: number; name: string; count: number }>();
   const volMap = new Map<VolumeBucket, number>();
@@ -184,7 +318,7 @@ export function renderCatalogBody(
   const gridItems = activeProducts
     .map(
       (p) => `<div class="store-product-item" data-category="${p.category_id}" data-category-name="${esc(p.category_name.toLowerCase())}" data-volume-bucket="${esc(getVolumeBucket(p))}" data-brand="${esc(p.brand)}" data-price="${p.price_vnd}" data-name="${esc(p.name.toLowerCase())}" data-sku="${esc(p.sku.toLowerCase())}">
-        ${renderProductCard(p)}
+        ${renderProductCard(p, reviewStatsMap.get(p.sku))}
       </div>`,
     )
     .join('');
@@ -389,12 +523,19 @@ function renderVariantSelector(
   </div>`;
 }
 
+const EMPTY_REVIEW_SUMMARY: ReviewSummary = {
+  average: 0,
+  total: 0,
+  breakdown: { '5': 0, '4': 0, '3': 0, '2': 0, '1': 0 },
+};
+
 export function renderDetailBody(
   product: ResolvedCatalogProduct,
   related: ResolvedCatalogProduct[],
   freeshipThreshold: number,
   flatShipping: number,
   catalogProducts: ResolvedCatalogProduct[] = [],
+  reviewData: { summary: ReviewSummary; reviews: PublicReview[] } = { summary: EMPTY_REVIEW_SUMMARY, reviews: [] },
 ): string {
   const specBadgeText =
     product.volume_ml > 0 || product.is_combo === 1 || product.variant_label
@@ -461,6 +602,17 @@ export function renderDetailBody(
         </div>
 
         <h1 class="text-xl sm:text-2xl font-extrabold text-[#0F172A] leading-snug font-montserrat">${esc(product.name)}</h1>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs font-bold" data-pdp-rating-summary>
+          ${
+            reviewData.summary.total > 0
+              ? `<div class="flex items-center gap-1">${renderStars(reviewData.summary.average, 'text-sm')}</div>
+                 <span class="text-sm font-black text-[#0F172A] tabular-nums">${reviewData.summary.average.toFixed(1)}</span>
+                 <a href="#danh-gia-san-pham" class="text-[#1E2B6B] hover:underline tabular-nums">(${reviewData.summary.total} đánh giá đã xác thực)</a>`
+              : `<div class="flex items-center gap-1">${renderStars(0, 'text-sm')}</div>
+                 <a href="#danh-gia-san-pham" class="text-[#64748B] hover:text-[#1E2B6B] hover:underline">Chưa có đánh giá · Xem mục đánh giá</a>`
+          }
+        </div>
 
         ${product.short_description ? `<p class="text-sm text-[#475569] leading-relaxed">${esc(product.short_description)}</p>` : ''}
 
@@ -635,12 +787,14 @@ export function renderDetailBody(
     </div>
   </div>
 
+  ${renderReviewsSection(product.sku, reviewData.summary, reviewData.reviews)}
+
   <div class="space-y-6 pt-2">
     <div class="flex items-center justify-between border-b border-[#E2E8F0] pb-4">
       <h2 class="text-base sm:text-lg font-extrabold text-[#0F172A] uppercase tracking-wider font-montserrat">Sản phẩm mua kèm gợi ý</h2>
       <a href="/san-pham" class="text-xs font-extrabold text-[#A84B00] hover:text-[#1E2B6B] uppercase tracking-wider flex items-center gap-1.5 min-h-11 shrink-0"><span>Xem tất cả</span> ${svg('move-right')}</a>
     </div>
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">${related.map(renderProductCard).join('')}</div>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">${related.map((r) => renderProductCard(r)).join('')}</div>
   </div>
 </div>
 
@@ -731,9 +885,10 @@ export async function handleProductsPublic(request: Request, env: Env, url: URL,
   if (path === '/san-pham') {
     const shell = await loadShell(env, url, 'san-pham-danh-sach');
     if (!shell) return null; // Giữ fallback ASSETS nếu chạy test với mock không có /vk-khung/san-pham-*
-    const [{ products }, siteConfig] = await Promise.all([
+    const [{ products }, siteConfig, reviewStatsMap] = await Promise.all([
       loadResolvedCatalog(env.DB),
       readPublicSiteConfig(env.DB),
+      getReviewSummariesBySkus(env.DB),
     ]);
     const active = products.filter((p) => p.is_active === 1);
     const seo = catalogSeo(active, siteConfig.freeship_threshold_vnd);
@@ -755,7 +910,7 @@ export async function handleProductsPublic(request: Request, env: Env, url: URL,
       canonical: `${SITE_URL}/san-pham`,
       image: '/images/og-vkinno.jpg',
       schema: itemListSchema,
-      body: renderCatalogBody(active, siteConfig.freeship_threshold_vnd),
+      body: renderCatalogBody(active, siteConfig.freeship_threshold_vnd, reviewStatsMap),
     });
     return new Response(request.method === 'HEAD' ? null : html, { status: 200, headers: HTML_HEADERS });
   }
@@ -798,8 +953,10 @@ export async function handleProductsPublic(request: Request, env: Env, url: URL,
     const sameCat = activeOthers.filter((p) => p.category_name === product.category_name);
     const related = [...sameCat, ...activeOthers.filter((p) => p.category_name !== product.category_name)].slice(0, 4);
 
+    const reviewData = await getReviewSummaryAndList(env.DB, product.sku, { page: 1, pageSize: 10 });
+
     const seo = buildDynamicSeo(product);
-    const productSchema = {
+    const productSchema: Record<string, unknown> = {
       '@context': 'https://schema.org',
       '@type': 'Product',
       name: product.name,
@@ -819,6 +976,17 @@ export async function handleProductsPublic(request: Request, env: Env, url: URL,
         itemCondition: 'https://schema.org/NewCondition',
         seller: { '@type': 'Organization', name: SITE_CONFIG.legalName },
       },
+      ...(reviewData.summary.total > 0
+        ? {
+            aggregateRating: {
+              '@type': 'AggregateRating',
+              ratingValue: reviewData.summary.average,
+              reviewCount: reviewData.summary.total,
+              bestRating: 5,
+              worstRating: 1,
+            },
+          }
+        : {}),
     };
 
     const html = fillShell(shell, {
@@ -827,7 +995,14 @@ export async function handleProductsPublic(request: Request, env: Env, url: URL,
       canonical: `${SITE_URL}/san-pham/${product.slug}`,
       image: product.image_url,
       schema: productSchema,
-      body: renderDetailBody(product, related, siteConfig.freeship_threshold_vnd, siteConfig.flat_shipping_fee_vnd, activeCatalog),
+      body: renderDetailBody(
+        product,
+        related,
+        siteConfig.freeship_threshold_vnd,
+        siteConfig.flat_shipping_fee_vnd,
+        activeCatalog,
+        reviewData,
+      ),
       robots: product.is_active === 0 ? 'noindex, nofollow' : undefined,
     });
     const headers: Record<string, string> = { ...HTML_HEADERS };
