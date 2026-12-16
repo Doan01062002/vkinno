@@ -366,15 +366,9 @@ import { SITE_CONFIG } from "../data/siteConfig";
                 <input type="hidden" name="rating" value="5" />
               </div>
 
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div class="space-y-1">
-                  <label class="block text-xs font-extrabold text-[#334155] uppercase">Tên hiển thị</label>
-                  <input type="text" name="reviewer_name" value="${escHtml(order.customer_name || "")}" maxlength="80" class="w-full px-3 py-2 border border-[#CBD5E1] rounded-xl text-sm font-semibold bg-white focus:outline-none focus:border-[#1E2B6B]" />
-                </div>
-                <div class="space-y-1">
-                  <label class="block text-xs font-extrabold text-[#334155] uppercase">Tiêu đề ngắn (tùy chọn)</label>
-                  <input type="text" name="title" maxlength="120" placeholder="VD: Tẩy sạch cặn canxi vách kính" class="w-full px-3 py-2 border border-[#CBD5E1] rounded-xl text-sm bg-white focus:outline-none focus:border-[#1E2B6B]" />
-                </div>
+              <div class="space-y-1">
+                <label class="block text-xs font-extrabold text-[#334155] uppercase">Tên hiển thị</label>
+                <input type="text" name="reviewer_name" value="${escHtml(order.customer_name || "")}" maxlength="80" class="w-full px-3 py-2 border border-[#CBD5E1] rounded-xl text-sm font-semibold bg-white focus:outline-none focus:border-[#1E2B6B]" />
               </div>
 
               <div class="space-y-1">
@@ -457,7 +451,6 @@ import { SITE_CONFIG } from "../data/siteConfig";
             sku,
             rating: Number(fd.get("rating") || 5),
             reviewer_name: String(fd.get("reviewer_name") || "").trim(),
-            title: String(fd.get("title") || "").trim(),
             comment: String(fd.get("comment") || "").trim(),
           };
 

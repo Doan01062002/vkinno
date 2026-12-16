@@ -134,7 +134,7 @@ function renderReviewsSection(sku: string, summary: ReviewSummary, reviews: Publ
         <h2 class="text-base sm:text-lg font-extrabold text-[#0F172A] uppercase tracking-wider font-montserrat">Đánh giá từ khách hàng đã mua</h2>
         <p class="text-xs sm:text-sm text-[#475569] mt-0.5">
           Chỉ khách có đơn hàng giao thành công tại VKINNO mới có thể gửi đánh giá.
-          <a href="/tai-khoan" class="font-bold text-[#1E2B6B] hover:underline ml-1">Tra cứu mã đơn →</a>
+          <a href="/tai-khoan" class="font-bold text-[#1E2B6B] hover:underline ml-1">Tra cứu đơn hàng →</a>
         </p>
       </div>
       <button type="button" id="btn-toggle-review-form" aria-expanded="false" aria-controls="pdp-review-form-wrap" class="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-xl bg-[#EEF2FF] hover:bg-[#FF8A15] text-[#1E2B6B] hover:text-[#0F1638] text-xs font-extrabold uppercase tracking-wide transition-colors cursor-pointer shrink-0">
@@ -148,8 +148,7 @@ function renderReviewsSection(sku: string, summary: ReviewSummary, reviews: Publ
           <div>
             <h3 class="text-sm font-extrabold text-[#0F172A] uppercase tracking-wide">Gửi đánh giá sản phẩm</h3>
             <p class="text-xs text-[#475569] mt-0.5">
-              Nhập mã đơn hàng đã giao thành công và số điện thoại đặt hàng để xác thực.
-              <a href="/tai-khoan" class="font-bold text-[#1E2B6B] hover:underline ml-1">Quên mã đơn? Tra cứu tại đây →</a>
+              Chỉ cần nhập số điện thoại đã đặt hàng (đơn giao thành công) để xác thực.
             </p>
           </div>
           <button type="button" id="btn-close-review-form" class="min-h-[36px] px-3 py-1 rounded-lg border border-[#CBD5E1] bg-white hover:bg-[#F1F5F9] text-xs font-bold text-[#475569] cursor-pointer transition-colors">
@@ -157,15 +156,9 @@ function renderReviewsSection(sku: string, summary: ReviewSummary, reviews: Publ
           </button>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="space-y-1">
-            <label for="pdp-review-order-code" class="block text-xs font-extrabold text-[#334155] uppercase">Mã đơn hàng *</label>
-            <input type="text" id="pdp-review-order-code" name="order_code" required placeholder="VD: VK2408" class="w-full px-3 py-2 border border-[#CBD5E1] rounded-xl text-sm font-extrabold uppercase bg-white focus:outline-none focus:border-[#1E2B6B] text-[#0F172A] tabular-nums" />
-          </div>
-          <div class="space-y-1">
-            <label for="pdp-review-phone" class="block text-xs font-extrabold text-[#334155] uppercase">Số điện thoại đặt hàng *</label>
-            <input type="tel" id="pdp-review-phone" name="customer_phone" required placeholder="VD: 0938791389" class="w-full px-3 py-2 border border-[#CBD5E1] rounded-xl text-sm font-bold bg-white focus:outline-none focus:border-[#1E2B6B] text-[#0F172A] tabular-nums" />
-          </div>
+        <div class="space-y-1">
+          <label for="pdp-review-phone" class="block text-xs font-extrabold text-[#334155] uppercase">Số điện thoại đặt hàng *</label>
+          <input type="tel" id="pdp-review-phone" name="customer_phone" required placeholder="VD: 0938791389" class="w-full px-3 py-2 border border-[#CBD5E1] rounded-xl text-sm font-bold bg-white focus:outline-none focus:border-[#1E2B6B] text-[#0F172A] tabular-nums" />
         </div>
 
         <div class="space-y-1">
@@ -183,15 +176,9 @@ function renderReviewsSection(sku: string, summary: ReviewSummary, reviews: Publ
           <input type="hidden" name="rating" value="5" />
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div class="space-y-1">
-            <label for="pdp-review-name" class="block text-xs font-extrabold text-[#334155] uppercase">Tên hiển thị</label>
-            <input type="text" id="pdp-review-name" name="reviewer_name" maxlength="80" placeholder="Để trống sẽ dùng tên trên đơn hàng" class="w-full px-3 py-2 border border-[#CBD5E1] rounded-xl text-sm font-semibold bg-white focus:outline-none focus:border-[#1E2B6B] text-[#0F172A]" />
-          </div>
-          <div class="space-y-1">
-            <label for="pdp-review-title" class="block text-xs font-extrabold text-[#334155] uppercase">Tiêu đề ngắn (tùy chọn)</label>
-            <input type="text" id="pdp-review-title" name="title" maxlength="120" placeholder="VD: Tẩy sạch cặn canxi vách kính" class="w-full px-3 py-2 border border-[#CBD5E1] rounded-xl text-sm bg-white focus:outline-none focus:border-[#1E2B6B] text-[#0F172A]" />
-          </div>
+        <div class="space-y-1">
+          <label for="pdp-review-name" class="block text-xs font-extrabold text-[#334155] uppercase">Tên hiển thị</label>
+          <input type="text" id="pdp-review-name" name="reviewer_name" maxlength="80" placeholder="Để trống sẽ dùng tên trên đơn hàng" class="w-full px-3 py-2 border border-[#CBD5E1] rounded-xl text-sm font-semibold bg-white focus:outline-none focus:border-[#1E2B6B] text-[#0F172A]" />
         </div>
 
         <div class="space-y-1">
@@ -206,7 +193,7 @@ function renderReviewsSection(sku: string, summary: ReviewSummary, reviews: Publ
             Gửi đánh giá sản phẩm
           </button>
           <a href="/tai-khoan" class="text-xs font-bold text-[#1E2B6B] hover:underline">
-            Cần tra cứu mã đơn hàng? →
+            Tra cứu đơn hàng tại đây →
           </a>
         </div>
       </form>

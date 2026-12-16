@@ -908,7 +908,7 @@ export default {
         const title = String(body.title || "").trim().slice(0, 120);
         const comment = String(body.comment || "").trim().slice(0, 1500);
 
-        if (!/^VK[A-Z0-9]{4,16}$/.test(orderCode)) {
+        if (orderCode && !/^VK[A-Z0-9]{4,16}$/.test(orderCode)) {
           return jsonResponse({ ok: false, error: "Mã đơn hàng không hợp lệ (VD: VK2408)." }, 400);
         }
         if (!isValidVnPhone(phone)) {
@@ -924,62 +924,159 @@ export default {
           return jsonResponse({ ok: false, error: "Vui lòng chọn số sao đánh giá từ 1 đến 5." }, 400);
         }
 
-        if (!checkRateLimit(`reviews:order:${orderCode}:${phone}`, 6, 300_000)) {
+        if (!checkRateLimit(`reviews:order:${orderCode || "auto"}:${phone}`, 6, 300_000)) {
           return jsonResponse(
             { ok: false, error: "Bạn gửi đánh giá cho đơn hàng này quá nhanh, vui lòng thử lại sau ít phút." },
             429
           );
         }
 
-        const order = await env.DB.prepare(
-          `SELECT id, order_code, customer_name, order_status
-           FROM orders WHERE order_code = ? AND customer_phone = ?`
-        )
-          .bind(orderCode, phone)
-          .first<{ id: number; order_code: string; customer_name: string; order_status: string }>();
+        let order: { id: number; order_code: string; customer_name: string; order_status: string } | null = null;
+        let item: { id: number; sku: string; product_name: string } | null = null;
 
-        if (!order) {
-          return jsonResponse(
-            { ok: false, error: "Không tìm thấy đơn hàng khớp với Mã đơn và Số điện thoại này." },
-            404
-          );
-        }
-        if (order.order_status === "CANCELLED" || order.order_status === "RETURNED") {
-          return jsonResponse(
-            { ok: false, error: "Đơn hàng đã hủy hoặc hoàn trả không thể gửi đánh giá." },
-            400
-          );
-        }
-        if (order.order_status !== "COMPLETED") {
-          return jsonResponse(
-            { ok: false, error: "Chỉ đơn hàng đã giao thành công mới có thể gửi đánh giá sản phẩm." },
-            400
-          );
-        }
+        if (orderCode) {
+          order = await env.DB.prepare(
+            `SELECT id, order_code, customer_name, order_status
+             FROM orders WHERE order_code = ? AND customer_phone = ?`
+          )
+            .bind(orderCode, phone)
+            .first<{ id: number; order_code: string; customer_name: string; order_status: string }>();
 
-        const item = await env.DB.prepare(
-          `SELECT id, sku, product_name FROM order_items WHERE order_id = ? AND sku = ?`
-        )
-          .bind(order.id, sku)
-          .first<{ id: number; sku: string; product_name: string }>();
+          if (!order) {
+            return jsonResponse(
+              { ok: false, error: "Không tìm thấy đơn hàng khớp với Mã đơn và Số điện thoại này." },
+              404
+            );
+          }
+          if (order.order_status === "CANCELLED" || order.order_status === "RETURNED") {
+            return jsonResponse(
+              { ok: false, error: "Đơn hàng đã hủy hoặc hoàn trả không thể gửi đánh giá." },
+              400
+            );
+          }
+          if (order.order_status !== "COMPLETED") {
+            return jsonResponse(
+              { ok: false, error: "Chỉ đơn hàng đã giao thành công mới có thể gửi đánh giá sản phẩm." },
+              400
+            );
+          }
 
-        if (!item) {
-          return jsonResponse(
-            { ok: false, error: "Sản phẩm này không nằm trong đơn hàng của bạn." },
-            400
-          );
-        }
+          item = await env.DB.prepare(
+            `SELECT id, sku, product_name FROM order_items WHERE order_id = ? AND sku = ?`
+          )
+            .bind(order.id, sku)
+            .first<{ id: number; sku: string; product_name: string }>();
 
-        const existing = await env.DB.prepare(
-          `SELECT id FROM product_reviews WHERE order_id = ? AND sku = ?`
-        )
-          .bind(order.id, sku)
-          .first<{ id: number }>();
-        if (existing) {
-          return jsonResponse(
-            { ok: false, error: `Bạn đã đánh giá sản phẩm này cho đơn hàng ${order.order_code} rồi.` },
-            409
-          );
+          if (!item) {
+            return jsonResponse(
+              { ok: false, error: "Sản phẩm này không nằm trong đơn hàng của bạn." },
+              400
+            );
+          }
+
+          const existing = await env.DB.prepare(
+            `SELECT id FROM product_reviews WHERE order_id = ? AND sku = ?`
+          )
+            .bind(order.id, sku)
+            .first<{ id: number }>();
+          if (existing) {
+            return jsonResponse(
+              { ok: false, error: `Bạn đã đánh giá sản phẩm này cho đơn hàng ${order.order_code} rồi.` },
+              409
+            );
+          }
+        } else {
+          // Tự động tra cứu đơn COMPLETED mới nhất theo SĐT có chứa SKU và chưa đánh giá
+          const matched = await env.DB.prepare(
+            `SELECT o.id, o.order_code, o.customer_name, o.order_status,
+                    oi.id AS item_id, oi.sku, oi.product_name
+             FROM orders o
+             INNER JOIN order_items oi ON oi.order_id = o.id
+             WHERE o.customer_phone = ?
+               AND o.order_status = 'COMPLETED'
+               AND oi.sku = ?
+               AND NOT EXISTS (
+                 SELECT 1 FROM product_reviews pr
+                 WHERE pr.order_id = o.id AND pr.sku = ?
+               )
+             ORDER BY o.created_at DESC, o.id DESC
+             LIMIT 1`
+          )
+            .bind(phone, sku, sku)
+            .first<{
+              id: number;
+              order_code: string;
+              customer_name: string;
+              order_status: string;
+              item_id: number;
+              sku: string;
+              product_name: string;
+            }>();
+
+          if (!matched) {
+            const alreadyReviewed = await env.DB.prepare(
+              `SELECT o.id
+               FROM orders o
+               INNER JOIN order_items oi ON oi.order_id = o.id
+               INNER JOIN product_reviews pr ON pr.order_id = o.id AND pr.sku = oi.sku
+               WHERE o.customer_phone = ?
+                 AND o.order_status = 'COMPLETED'
+                 AND oi.sku = ?
+               LIMIT 1`
+            )
+              .bind(phone, sku)
+              .first<{ id: number }>();
+
+            if (alreadyReviewed) {
+              return jsonResponse(
+                { ok: false, error: "Bạn đã đánh giá sản phẩm này cho đơn hàng đã mua rồi." },
+                409
+              );
+            }
+
+            const uncompletedOrder = await env.DB.prepare(
+              `SELECT o.order_status
+               FROM orders o
+               INNER JOIN order_items oi ON oi.order_id = o.id
+               WHERE o.customer_phone = ?
+                 AND oi.sku = ?
+                 AND o.order_status != 'COMPLETED'
+               ORDER BY o.created_at DESC, o.id DESC
+               LIMIT 1`
+            )
+              .bind(phone, sku)
+              .first<{ order_status: string }>();
+
+            if (uncompletedOrder) {
+              if (uncompletedOrder.order_status === "CANCELLED" || uncompletedOrder.order_status === "RETURNED") {
+                return jsonResponse(
+                  { ok: false, error: "Đơn hàng đã hủy hoặc hoàn trả không thể gửi đánh giá." },
+                  400
+                );
+              }
+              return jsonResponse(
+                { ok: false, error: "Chỉ đơn hàng đã giao thành công mới có thể gửi đánh giá sản phẩm." },
+                400
+              );
+            }
+
+            return jsonResponse(
+              { ok: false, error: "Không tìm thấy đơn hàng đã giao thành công chứa sản phẩm này cho số điện thoại của bạn." },
+              404
+            );
+          }
+
+          order = {
+            id: matched.id,
+            order_code: matched.order_code,
+            customer_name: matched.customer_name,
+            order_status: matched.order_status,
+          };
+          item = {
+            id: matched.item_id,
+            sku: matched.sku,
+            product_name: matched.product_name,
+          };
         }
 
         const [phoneHash] = await Promise.all([

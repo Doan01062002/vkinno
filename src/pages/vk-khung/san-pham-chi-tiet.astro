@@ -318,8 +318,8 @@ const schema = "__VK_SCHEMA__" as unknown as Record<string, unknown>;
     }
     if (open) {
       reviewErrEl?.classList.add("hidden");
-      const orderInput = document.getElementById("pdp-review-order-code") as HTMLInputElement | null;
-      orderInput?.focus();
+      const phoneInput = document.getElementById("pdp-review-phone") as HTMLInputElement | null;
+      phoneInput?.focus();
     }
   }
 
@@ -378,12 +378,10 @@ const schema = "__VK_SCHEMA__" as unknown as Record<string, unknown>;
       const sku = reviewForm.getAttribute("data-sku") || reviewsSection?.getAttribute("data-sku") || pdp?.sku || "";
       const fd = new FormData(reviewForm);
       const payload = {
-        order_code: String(fd.get("order_code") || "").trim().toUpperCase(),
         customer_phone: String(fd.get("customer_phone") || "").trim(),
         sku,
         rating: Number(fd.get("rating") || 5),
         reviewer_name: String(fd.get("reviewer_name") || "").trim(),
-        title: String(fd.get("title") || "").trim(),
         comment: String(fd.get("comment") || "").trim(),
       };
 

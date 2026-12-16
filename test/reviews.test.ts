@@ -185,6 +185,87 @@ describe('Hệ thống Đánh giá sản phẩm (Migration 0016, API công khai,
     });
   });
 
+  it('cho phép gửi đánh giá chỉ bằng SĐT (không cần order_code/title), tự gắn đơn COMPLETED mới nhất chưa đánh giá và giữ nguyên code+phone ở /api/orders/track', async () => {
+    // 1. Chỉ có đơn PENDING -> 400
+    await api(
+      env,
+      '/orders',
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          channel: 'WEB',
+          customer: { phone: '0977111222', name: 'Anh Hùng', address: 'HCM' },
+          shipping_address: 'HCM',
+          items: [{ sku: DG, quantity: 1 }],
+          shipping_fee_vnd: 0,
+          discount_vnd: 0,
+          payment_method: 'COD',
+        }),
+      },
+      admin,
+    );
+    const pendingRes = await submitPublicReview(
+      { customer_phone: '0977111222', sku: DG, rating: 5, comment: 'Chưa giao' },
+      '10.30.0.1',
+    );
+    expect(pendingRes.status).toBe(400);
+
+    // 2. Tạo 2 đơn COMPLETED cho cùng SĐT & SKU -> gửi lần 1 gắn đơn mới nhất (o2), lần 2 gắn o1, lần 3 -> 409
+    const o1 = await createCompletedOrder('0933444555', [{ sku: DG, quantity: 1 }]);
+    const o2 = await createCompletedOrder('0933444555', [{ sku: DG, quantity: 1 }]);
+
+    const r1 = await submitPublicReview(
+      { customer_phone: '0933444555', sku: DG, rating: 5, comment: 'Đơn mới nhất dùng rất thích' },
+      '10.30.0.2',
+    );
+    expect(r1.status).toBe(201);
+    expect(r1.json.review.title).toBe('');
+
+    const dbR1 = await env.DB.prepare('SELECT order_id, order_code FROM product_reviews WHERE id = ?')
+      .bind(r1.json.review.id)
+      .first<{ order_id: number; order_code: string }>();
+    expect(dbR1?.order_id).toBe(o2.id);
+
+    const r2 = await submitPublicReview(
+      { customer_phone: '0933444555', sku: DG, rating: 4, comment: 'Đánh giá cho đơn trước đó' },
+      '10.30.0.3',
+    );
+    expect(r2.status).toBe(201);
+
+    const dbR2 = await env.DB.prepare('SELECT order_id, order_code FROM product_reviews WHERE id = ?')
+      .bind(r2.json.review.id)
+      .first<{ order_id: number; order_code: string }>();
+    expect(dbR2?.order_id).toBe(o1.id);
+
+    const r3 = await submitPublicReview(
+      { customer_phone: '0933444555', sku: DG, rating: 5, comment: 'Không còn đơn chưa đánh giá' },
+      '10.30.0.4',
+    );
+    expect(r3.status).toBe(409);
+
+    // 3. SĐT chưa mua SKU này -> 404
+    const notBought = await submitPublicReview(
+      { customer_phone: '0933444555', sku: BM, rating: 5 },
+      '10.30.0.5',
+    );
+    expect(notBought.status).toBe(404);
+
+    // 4. GET /api/orders/track vẫn bắt buộc có cả code và phone
+    const trackNoCode = await callWorker(
+      new Request('https://test.local/api/orders/track?phone=0933444555', {
+        headers: { 'CF-Connecting-IP': '10.30.0.6' },
+      }),
+      env,
+    );
+    expect(trackNoCode.status).toBe(400);
+
+    // 5. Form PDP không còn ô order_code và title
+    const pdpHtml = await (await callWorker(new Request(`https://vkinno.vn/san-pham/${DG_SLUG}`), env)).text();
+    expect(pdpHtml).toContain('id="pdp-review-phone"');
+    expect(pdpHtml).not.toContain('id="pdp-review-order-code"');
+    expect(pdpHtml).not.toContain('id="pdp-review-title"');
+  });
+
   it('giới hạn tần suất chống spam (rate limit) trên POST /api/reviews', async () => {
     const ip = '10.99.99.99';
     let lastStatus = 0;
