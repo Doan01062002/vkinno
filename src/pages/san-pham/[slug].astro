@@ -45,12 +45,18 @@ const discountPct =
     ? Math.round(((product.listed_price_vnd - product.price_vnd) / product.listed_price_vnd) * 100)
     : 0;
 
+const shippingFee =
+  product.price_vnd >= SITE_CONFIG.freeshipThresholdVnd
+    ? 0
+    : SITE_CONFIG.flatShippingFeeVnd;
+
 const productSchema = {
   "@context": "https://schema.org",
   "@type": "Product",
   name: product.name,
   description: product.short_description || product.description || seo.description,
   sku: product.sku,
+  mpn: product.sku,
   image: [`${SITE_CONFIG.siteUrl}${product.image_url}`],
   brand: {
     "@type": "Brand",
@@ -66,6 +72,18 @@ const productSchema = {
     seller: {
       "@type": "Organization",
       name: SITE_CONFIG.legalName,
+    },
+    shippingDetails: {
+      "@type": "OfferShippingDetails",
+      shippingRate: {
+        "@type": "MonetaryAmount",
+        value: shippingFee,
+        currency: "VND",
+      },
+      shippingDestination: {
+        "@type": "DefinedRegion",
+        addressCountry: "VN",
+      },
     },
   },
 };
@@ -616,7 +634,7 @@ const productSchema = {
   document.getElementById("btn-upsell-bundle-199k")?.addEventListener("click", () => {
     if (window.vkinnoAddToCart) {
       window.vkinnoAddToCart(
-        "Chai Xịt Tẩy Cặn Canxi Bossman 500ml — Sạch Vách Kính & Vòi Sen Inox",
+        "VKINNO Tẩy cặn canxi nhà tắm Bossman 500ml không HCl/HF",
         69000,
         "/images/products/vk-bossman-descaler-500ml.jpg",
         "chai-xit-tay-can-canxi-500ml-an-toan-cho-da-tay-dung-dich-tay-can-canxi-lam-sach-voi-sen-va-nha-tam",
@@ -624,7 +642,7 @@ const productSchema = {
         "VK-BOSSMAN-DESCALER-500ML"
       );
       window.vkinnoAddToCart(
-        "Chai Xịt Tẩy Dầu Mỡ Đa Năng VKINNO 500ml — Chuyên Dụng Cho Bếp Từ & Máy Hút Mùi",
+        "VKINNO Tẩy dầu mỡ bếp từ & hút mùi 500ml không xút NaOH",
         85000,
         "/images/products/vk-degreaser-500ml.jpg",
         "tay-dau-mo-da-nang-cao-cap-vkinno-500ml-chuyen-dung-cho-bep-tu-bep-hong-ngoai-an-toan-be-mat-bep",
@@ -632,7 +650,7 @@ const productSchema = {
         "VK-DEGREASER-500ML"
       );
       window.vkinnoAddToCart(
-        "Nước lau kính ClearWay GlassPro 500ml sạch trong không vệt cho kính nhà & văn phòng",
+        "VKINNO Nước lau kính ClearWay GlassPro 500ml không vệt mờ",
         45000,
         "/images/products/vk-clearway-glasspro-500ml.jpg",
         "nuoc-lau-kinh-clearway-glasspro-500ml-sach-nhanh-khong-vet-sang-bong-kinh-nha-van-phong",

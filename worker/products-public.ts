@@ -1,5 +1,5 @@
 // Route công khai đồng bộ realtime của Cửa hàng & Chi tiết sản phẩm:
-// GET /san-pham, GET /san-pham/:slug, GET /sitemap-san-pham.xml
+// GET /san-pham, GET /san-pham/:slug, GET /sitemap-san-pham.xml, GET /google-shopping.xml
 import { formatVndShort, pageSeo, productSeo } from '../src/data/seo';
 import { SITE_CONFIG } from '../src/data/siteConfig';
 import { svg } from '../src/shared/icons';
@@ -940,9 +940,111 @@ function catalogSeo(active: ResolvedCatalogProduct[], freeshipThreshold: number)
   }
 }
 
+function toAbsoluteUrl(rawUrl: string): string {
+  const t = (rawUrl || '').trim();
+  if (!t) return `${SITE_URL}/logo.png`;
+  if (/^https?:\/\//i.test(t)) return t;
+  return `${SITE_URL}${t.startsWith('/') ? '' : '/'}${t}`;
+}
+
+function shippingFeeForPrice(priceVnd: number, freeshipThresholdVnd: number, flatShippingFeeVnd: number): number {
+  return priceVnd >= freeshipThresholdVnd ? 0 : Math.max(0, Math.round(flatShippingFeeVnd));
+}
+
+function googleCategoryForProduct(product: ResolvedCatalogProduct): string {
+  const cat = (product.category_name || '').toLowerCase();
+  if (product.category_id === 3 || cat.includes('ô tô')) {
+    return 'Vehicles & Parts > Vehicle Parts & Accessories > Vehicle Maintenance, Care & Decor > Vehicle Cleaning';
+  }
+  return 'Home & Garden > Household Supplies > Household Cleaning Supplies';
+}
+
+function cleanFeedText(raw: string, maxLen: number): string {
+  const cleaned = String(raw || '').replace(/\s+/g, ' ').trim();
+  if (cleaned.length <= maxLen) return cleaned;
+  return cleaned.slice(0, maxLen).trim();
+}
+
+function buildGoogleShoppingFeed(
+  activeProducts: ResolvedCatalogProduct[],
+  freeshipThresholdVnd: number,
+  flatShippingFeeVnd: number,
+): string {
+  const items = activeProducts.map((p) => {
+    const seo = buildDynamicSeo(p);
+    const title = cleanFeedText(p.name, 150);
+    const description = cleanFeedText(
+      p.short_description || p.description || seo.description || `${p.name} - chính hãng ${p.brand || 'VKINNO'}`,
+      5000,
+    );
+    const link = `${SITE_URL}/san-pham/${p.slug}`;
+    const imageLink = toAbsoluteUrl(p.image_url);
+    const availability = p.available_stock > 0 ? 'in_stock' : 'out_of_stock';
+    const price = `${Math.round(p.price_vnd)} VND`;
+    const brand = (p.brand || 'VKINNO').trim() || 'VKINNO';
+    const shippingFee = shippingFeeForPrice(p.price_vnd, freeshipThresholdVnd, flatShippingFeeVnd);
+    const googleCategory = googleCategoryForProduct(p);
+    return [
+      '    <item>',
+      `      <g:id>${esc(p.sku)}</g:id>`,
+      `      <g:title>${esc(title)}</g:title>`,
+      `      <g:description>${esc(description)}</g:description>`,
+      `      <g:link>${esc(link)}</g:link>`,
+      `      <g:image_link>${esc(imageLink)}</g:image_link>`,
+      `      <g:availability>${availability}</g:availability>`,
+      `      <g:price>${price}</g:price>`,
+      `      <g:brand>${esc(brand)}</g:brand>`,
+      '      <g:condition>new</g:condition>',
+      `      <g:mpn>${esc(p.sku)}</g:mpn>`,
+      '      <g:identifier_exists>no</g:identifier_exists>',
+      `      <g:google_product_category>${esc(googleCategory)}</g:google_product_category>`,
+      '      <g:shipping>',
+      '        <g:country>VN</g:country>',
+      '        <g:service>Giao hàng tiêu chuẩn</g:service>',
+      `        <g:price>${shippingFee} VND</g:price>`,
+      '      </g:shipping>',
+      '    </item>',
+    ].join('\n');
+  });
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">',
+    '  <channel>',
+    '    <title>VKINNO - Sản phẩm chính hãng</title>',
+    `    <link>${SITE_URL}</link>`,
+    '    <description>Danh mục sản phẩm chăm sóc nhà cửa, ô tô và pin mặt trời VKINNO</description>',
+    items.join('\n'),
+    '  </channel>',
+    '</rss>',
+    '',
+  ].join('\n');
+}
+
 export async function handleProductsPublic(request: Request, env: Env, url: URL, path: string): Promise<Response | null> {
   const isRead = request.method === 'GET' || request.method === 'HEAD';
   if (!isRead) return null;
+
+  if (path === '/google-shopping.xml') {
+    const [{ products }, siteConfig] = await Promise.all([
+      loadResolvedCatalog(env.DB),
+      readPublicSiteConfig(env.DB),
+    ]);
+    const active = products.filter((p) => p.is_active === 1);
+    const xml = buildGoogleShoppingFeed(
+      active,
+      siteConfig.freeship_threshold_vnd,
+      siteConfig.flat_shipping_fee_vnd,
+    );
+    return new Response(request.method === 'HEAD' ? null : xml, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/xml; charset=utf-8',
+        'Cache-Control': 'public, max-age=0, s-maxage=300',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
 
   if (path === '/sitemap-san-pham.xml') {
     const { products } = await loadResolvedCatalog(env.DB);
@@ -1034,13 +1136,19 @@ export async function handleProductsPublic(request: Request, env: Env, url: URL,
     const reviewData = await getReviewSummaryAndList(env.DB, product.sku, { page: 1, pageSize: 10 });
 
     const seo = buildDynamicSeo(product);
+    const shippingFee = shippingFeeForPrice(
+      product.price_vnd,
+      siteConfig.freeship_threshold_vnd,
+      siteConfig.flat_shipping_fee_vnd,
+    );
     const productSchema: Record<string, unknown> = {
       '@context': 'https://schema.org',
       '@type': 'Product',
       name: product.name,
       description: product.short_description || product.description || seo.description,
       sku: product.sku,
-      image: [`${SITE_URL}${product.image_url}`],
+      mpn: product.sku,
+      image: [toAbsoluteUrl(product.image_url)],
       brand: { '@type': 'Brand', name: product.brand || 'VKINNO' },
       offers: {
         '@type': 'Offer',
@@ -1053,6 +1161,18 @@ export async function handleProductsPublic(request: Request, env: Env, url: URL,
             : 'https://schema.org/OutOfStock',
         itemCondition: 'https://schema.org/NewCondition',
         seller: { '@type': 'Organization', name: SITE_CONFIG.legalName },
+        shippingDetails: {
+          '@type': 'OfferShippingDetails',
+          shippingRate: {
+            '@type': 'MonetaryAmount',
+            value: shippingFee,
+            currency: 'VND',
+          },
+          shippingDestination: {
+            '@type': 'DefinedRegion',
+            addressCountry: 'VN',
+          },
+        },
       },
       ...(reviewData.summary.total > 0
         ? {

@@ -137,7 +137,7 @@ describe('tạo đơn', () => {
     expect(statuses).toEqual([201, 409]);
     const failed = results.find((r) => r.status === 409)!;
     expect(failed.json.error?.code).toBe('STOCK_CONFLICT');
-    expect(failed.json.error?.message).toContain('Chai xịt tẩy dầu mỡ đa năng VKINNO');
+    expect(failed.json.error?.message).toContain('VKINNO Tẩy dầu mỡ bếp từ & hút mùi 500ml không xút NaOH');
     expect(failed.json.error?.message).toContain('chỉ còn 0 có thể bán');
     expect(await product(DG)).toEqual({ stock_qty: 1, reserved_qty: 1 });
     expect((await env.DB.prepare('SELECT COUNT(*) AS n FROM orders').first<any>()).n).toBe(1);

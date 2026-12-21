@@ -38,6 +38,7 @@ const SEO_ENDPOINTS = [
   { path: '/sitemap-0.xml', label: 'Sitemap trang tĩnh & sản phẩm' },
   { path: '/sitemap-san-pham.xml', label: 'Sitemap sản phẩm đồng bộ Admin' },
   { path: '/sitemap-cam-nang.xml', label: 'Sitemap bài Cẩm nang' },
+  { path: '/google-shopping.xml', label: 'Feed Google Shopping (RSS XML)' },
   { path: '/api/products', label: 'API đồng bộ giá & tồn sản phẩm' },
   { path: '/api/site-config', label: 'API cấu hình hiển thị trang web' },
 ];

@@ -57,7 +57,7 @@ describe('Phân loại sản phẩm theo dung tích / quy cách (Phương án 2)
     expect(cw500?.variant_group).toBe('CLEARWAY-GLASSPRO');
     expect(cw500?.variant_label).toBe('Chai 500ml');
     expect(cw5l?.variant_group).toBe('CLEARWAY-GLASSPRO');
-    expect(cw5l?.variant_label).toBe('Can 5L (Tặng bình xịt)');
+    expect(cw5l?.variant_label).toBe('Can 5L');
 
     // 2. Tạo SKU mới cùng nhóm qua Admin API -> tự liên kết ngay trên Web
     const createRes = await api(
@@ -104,7 +104,7 @@ describe('Phân loại sản phẩm theo dung tích / quy cách (Phương án 2)
     expect(pdpHtml).toContain('data-variant-selector');
     expect(pdpHtml).toContain('data-variant-group="CLEARWAY-GLASSPRO"');
     expect(pdpHtml).toContain('Can 2L Tiết Kiệm');
-    expect(pdpHtml).toContain('Can 5L (Tặng bình xịt)');
+    expect(pdpHtml).toContain('>Can 5L<');
     expect(pdpHtml).toContain('href="/san-pham/nuoc-lau-kinh-clearway-glasspro-2l"');
     const idx500 = pdpHtml.indexOf('data-variant-sku="VK-CLEARWAY-GLASSPRO-500ML"');
     const idx2l = pdpHtml.indexOf('data-variant-sku="VK-CLEARWAY-TEST-2L"');

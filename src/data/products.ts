@@ -14,8 +14,10 @@ export const BOSSMAN_DEMO: DemoVideoData = {
 export const products: Product[] = [
   {
     id: 1,
-    name: "Dung dịch vệ sinh tấm pin mặt trời Solar Shield đậm đặc can 5L tặng kèm bình xịt",
+    name: "VKINNO Vệ sinh tấm pin mặt trời Solar Shield 5L đậm đặc",
     slug: "dung-dich-ve-sinh-tam-pin-mat-troi-solar-shield-dam-dac-giup-tang-hieu-suat-dien-tang-kem-binh-xit",
+    short_description:
+      "Dung dịch đậm đặc pha 1:20–1:30, pH trung tính 6.8–7.5 bảo vệ màng ARC & khung nhôm. Tặng kèm bình xịt rỗng 500ml.",
     seo_title: "Dung dịch vệ sinh tấm pin mặt trời Solar Shield 5L | VKINNO",
     meta_description:
       "Solar Shield can 5L đậm đặc, pha 1:20–1:30, pH trung tính, an toàn lớp phủ ARC và khung nhôm. Giá {price} đã gồm VAT 8%, tặng kèm bình xịt 500ml.",
@@ -86,7 +88,7 @@ export const products: Product[] = [
   },
   {
     id: 3,
-    name: "Chai xịt rỗng 500ml bình xịt nhựa PET dày phun sương có khóa an toàn",
+    name: "VKINNO Bình xịt rỗng phun sương 500ml nhựa PET có khóa",
     slug: "bo-chai-xit-500ml-phun-suong",
     seo_title: "Bình xịt phun sương 500ml nhựa PET dày, có khóa | VKINNO",
     meta_description:
@@ -147,13 +149,15 @@ export const products: Product[] = [
   },
   {
     id: 4,
-    name: "Nước lau kính đa năng ClearWay GlassPro can 5L dùng ngay tặng kèm bình xịt",
+    name: "VKINNO Nước lau kính ClearWay GlassPro 5L dùng ngay không vệt",
     slug: "nuoc-lau-kinh-lam-sach-cuc-sau-khong-de-lai-vet-mo-can-5l-tang-kem-binh-xit-clearway-glasspro",
+    short_description:
+      "Can 5L dùng ngay không cần pha, tặng kèm bình xịt rỗng 500ml. Bay hơi nhanh 10–15 giây, không mùi Amoniac.",
     seo_title: "Nước lau kính can 5L ClearWay, tặng bình xịt | VKINNO",
     meta_description:
       "ClearWay GlassPro can 5L dùng ngay không cần pha, không Amoniac, không Methanol, khô trong 10–15 giây. Giá {price} đã gồm VAT, tặng kèm bình xịt 500ml.",
     sku: "VK-CLEARWAY-GLASSPRO-5L",
-    brand: "ClearWay (by VKINNO)",
+    brand: "VKINNO",
     category_id: 1,
     category_name: "Chất Tẩy Rửa Chuyên Dụng",
     category_slug: "chat-tay-rua-chuyen-dung",
@@ -167,7 +171,7 @@ export const products: Product[] = [
     image_url: "/images/products/vk-clearway-glasspro-5l.jpg",
     volume_ml: 5000,
     variant_group: "CLEARWAY-GLASSPRO",
-    variant_label: "Can 5L (Tặng bình xịt)",
+    variant_label: "Can 5L",
     packaging: {
       type: "Can tiết kiệm 5L dùng ngay (Tặng kèm bình xịt 500ml)",
       capacity_ml: 5000,
@@ -215,7 +219,7 @@ export const products: Product[] = [
   },
   {
     id: 5,
-    name: "Nước lau kính ClearWay GlassPro 500ml sạch trong không vệt cho kính nhà & văn phòng",
+    name: "VKINNO Nước lau kính ClearWay GlassPro 500ml không vệt mờ",
     slug: "nuoc-lau-kinh-clearway-glasspro-500ml-sach-nhanh-khong-vet-sang-bong-kinh-nha-van-phong",
     seo_title: "Nước lau kính 500ml ClearWay không vệt mờ, {price} | VKINNO",
     meta_description:
@@ -282,14 +286,14 @@ export const products: Product[] = [
   },
   {
     id: 6,
-    name: "Chai xịt tẩy cặn canxi 500ml Bossman làm sạch vách kính nhà tắm và sen vòi inox",
+    name: "VKINNO Tẩy cặn canxi nhà tắm Bossman 500ml không HCl/HF",
     slug: "chai-xit-tay-can-canxi-500ml-an-toan-cho-da-tay-dung-dich-tay-can-canxi-lam-sach-voi-sen-va-nha-tam",
     demo_video: BOSSMAN_DEMO,
     seo_title: "Tẩy cặn canxi kính nhà tắm, vòi sen Bossman 500ml | VKINNO",
     meta_description:
       "Bossman 500ml gốc acid hữu cơ, không HCl/HF: xịt, ủ 5–15 phút là cặn vôi trên vách kính, sen vòi Chrome, Inox 304 mềm ra dễ lau. Giá {price} đã gồm VAT.",
     sku: "VK-BOSSMAN-DESCALER-500ML",
-    brand: "BOSSMAN (by VKINNO)",
+    brand: "VKINNO",
     category_id: 1,
     category_name: "Chất Tẩy Rửa Chuyên Dụng",
     category_slug: "chat-tay-rua-chuyen-dung",
@@ -354,7 +358,7 @@ export const products: Product[] = [
   },
   {
     id: 7,
-    name: "Chai xịt tẩy ố kính ô tô, logo mạ Chrome và màng dầu kính lái VisionX Clean 500ml",
+    name: "VKINNO Tẩy ố kính ô tô VisionX Clean 500ml sạch màng dầu",
     slug: "chai-xit-tay-rua-vet-o-kinh-logo-o-to-va-mang-dau-kinh-xit-lam-sach-sau-tiet-kiem-visionx-clean",
     seo_title: "Tẩy ố kính ô tô, màng dầu kính lái VisionX 500ml | VKINNO",
     meta_description:
@@ -418,7 +422,7 @@ export const products: Product[] = [
   },
   {
     id: 9,
-    name: "Nước rửa kính ô tô chuyên dụng ClearWay can 5L đổ bình gạt mưa sạch trong êm lưỡi gạt",
+    name: "VKINNO Nước rửa kính ô tô ClearWay 5L không Methanol",
     slug: "nuoc-rua-kinh-o-to-chuyen-dung-clearway-chong-bam-nuoc-sach-sau-an-toan-voi-can-gat-va-be-mat-kinh",
     seo_title: "Nước rửa kính ô tô can 5L không Methanol | VKINNO",
     meta_description:
@@ -483,7 +487,7 @@ export const products: Product[] = [
   },
   {
     id: 10,
-    name: "Chai xịt tẩy dầu mỡ đa năng VKINNO 500ml chuyên dụng cho bếp từ và lưới lọc hút mùi",
+    name: "VKINNO Tẩy dầu mỡ bếp từ & hút mùi 500ml không xút NaOH",
     slug: "tay-dau-mo-da-nang-cao-cap-vkinno-500ml-chuyen-dung-cho-bep-tu-bep-hong-ngoai-an-toan-be-mat-bep",
     seo_title: "Tẩy dầu mỡ bếp từ, lưới máy hút mùi chai 500ml | VKINNO",
     meta_description:
@@ -555,7 +559,7 @@ export const products: Product[] = [
   },
   {
     id: 11,
-    name: "Combo Nhà tắm & Nhà bếp sạch sâu: Chai tẩy cặn canxi Bossman 500ml + Tẩy dầu mỡ VKINNO 500ml",
+    name: "VKINNO Combo tẩy cặn Bossman & tẩy dầu mỡ bếp 2x500ml",
     slug: "combo-chai-xit-tay-can-canxi-500ml-va-chai-tay-dau-mo-an-toan-da-tay-cong-thuc-moi-sach-vuot-troi---combobossmanvkinno-1782568108",
     demo_video: BOSSMAN_DEMO,
     seo_title: "Combo tẩy cặn canxi + tẩy dầu mỡ bếp {price} | VKINNO",
