@@ -81,15 +81,15 @@ describe('POST /api/orders (web)', () => {
     expect(r.json.error).toContain('chỉ còn 1 có thể bán');
   });
 
-  it('đơn ≥ 199000 miễn ship, dưới đó phí 25000', async () => {
+  it('đơn ≥ 500000 miễn ship, dưới đó phí 27000', async () => {
     const small = await post(webBody({ items: [{ sku: DG, quantity: 1 }] }));
     const subSmall = small.json.order.subtotal_vnd;
-    expect(subSmall).toBeLessThan(199000);
-    expect(small.json.order.shipping_fee_vnd).toBe(25000);
-    expect(small.json.order.total_amount).toBe(subSmall + 25000);
+    expect(subSmall).toBeLessThan(500000);
+    expect(small.json.order.shipping_fee_vnd).toBe(27000);
+    expect(small.json.order.total_amount).toBe(subSmall + 27000);
 
-    const big = await post(webBody({ items: [{ sku: COMBO, quantity: 2 }] }));
-    expect(big.json.order.subtotal_vnd).toBeGreaterThanOrEqual(199000);
+    const big = await post(webBody({ items: [{ sku: COMBO, quantity: 4 }] }));
+    expect(big.json.order.subtotal_vnd).toBeGreaterThanOrEqual(500000);
     expect(big.json.order.shipping_fee_vnd).toBe(0);
     expect(big.json.order.total_amount).toBe(big.json.order.subtotal_vnd);
   });

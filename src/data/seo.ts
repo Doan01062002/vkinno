@@ -80,7 +80,7 @@ export const PAGE_SEO_TEMPLATES = {
   "/san-pham/": {
     title: "Bảng giá chất tẩy rửa VKINNO: {count} sản phẩm, đã gồm VAT 8%",
     description:
-      "{count} sản phẩm từ {min_price}: tẩy cặn canxi, tẩy dầu mỡ, lau kính, rửa kính ô tô, vệ sinh pin mặt trời. Combo Đôi Nhà Sạch {combo}, Bộ 3 Toàn Gia {bo3} freeship.",
+      "{count} sản phẩm từ {min_price}: tẩy cặn canxi, tẩy dầu mỡ, lau kính, rửa kính ô tô, vệ sinh pin mặt trời. Combo Đôi {combo}, Bộ 3 Toàn Gia {bo3}, gồm VAT 8%.",
   },
   "/gioi-thieu/": {
     title: "Giới thiệu VKINNO – Công ty TNHH Công nghệ Vĩnh Khang",

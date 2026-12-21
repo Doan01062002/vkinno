@@ -227,24 +227,26 @@ const productSchema = {
             </div>
           )}
 
-          <!-- Freeship 199.000đ Bundle Upsell -->
-          {product.price_vnd < 199000 && (
+          <!-- Freeship Bundle Upsell -->
+          {product.price_vnd < SITE_CONFIG.freeshipThresholdVnd && (
             <div class="p-4 rounded-xl bg-[#FFF7ED] border border-[#FED7AA] space-y-2.5">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-xs font-extrabold text-[#9A3412] uppercase tracking-wide">
-                  🎁 Mẹo mua tiết kiệm phí vận chuyển 25.000 ₫
+                  🚚 Miễn phí vận chuyển từ {SITE_CONFIG.freeshipThresholdVnd.toLocaleString("vi-VN")} ₫
                 </span>
-                <span class="text-xs font-extrabold bg-[#047857] text-white px-2 py-0.5 rounded-full shrink-0">FREESHIP 199K</span>
+                <span class="text-xs font-extrabold bg-[#047857] text-white px-2 py-0.5 rounded-full shrink-0">
+                  FREESHIP {Math.round(SITE_CONFIG.freeshipThresholdVnd / 1000)}K
+                </span>
               </div>
               <p class="text-sm text-[#7C2D12] leading-relaxed">
-                Chọn <strong>Bộ 3 Toàn Gia</strong> (01 Tẩy cặn canxi Bossman 69k + 01 Tẩy dầu mỡ bếp 85k + 01 Lau kính ClearWay 500ml 45k) = <strong class="tabular-nums">199.000 ₫</strong> để được <strong>Miễn phí vận chuyển toàn quốc</strong>!
+                Đơn dưới <strong class="tabular-nums">{SITE_CONFIG.freeshipThresholdVnd.toLocaleString("vi-VN")} ₫</strong> phí vận chuyển đồng giá <strong class="tabular-nums">{SITE_CONFIG.flatShippingFeeVnd.toLocaleString("vi-VN")} ₫</strong>. Gợi ý <strong>Bộ 3 Toàn Gia</strong> (01 Tẩy cặn canxi Bossman 69k + 01 Tẩy dầu mỡ bếp 85k + 01 Lau kính ClearWay 500ml 45k) = <strong class="tabular-nums">199.000 ₫</strong> dùng trọn bộ nhà tắm – bếp – kính.
               </p>
               <button
                 type="button"
                 id="btn-upsell-bundle-199k"
                 class="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-white hover:bg-[#FFEDD5] border border-[#FB923C] text-[#9A3412] font-extrabold text-xs uppercase tracking-wide cursor-pointer transition-colors"
               >
-                + Chọn ngay Bộ 3 Toàn Gia 199.000 ₫ (Freeship)
+                + Chọn ngay Bộ 3 Toàn Gia 199.000 ₫
               </button>
             </div>
           )}
@@ -316,7 +318,7 @@ const productSchema = {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-3 border-t border-[#E2E8F0] text-xs text-[#475569] font-semibold">
             <div class="flex items-center gap-2">
               <Icon name="truck" class="text-[#A84B00]" />
-              <span>Freeship từ 199.000 ₫ · Đồng kiểm khi nhận</span>
+              <span>Freeship từ {SITE_CONFIG.freeshipThresholdVnd.toLocaleString("vi-VN")} ₫ · Đồng kiểm khi nhận</span>
             </div>
             <div class="flex items-center gap-2">
               <Icon name="message-circle-more" class="text-[#0052CC]" />

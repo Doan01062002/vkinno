@@ -30,8 +30,8 @@ export type { Env };
 const VIETQR_BANK_BIN = "970436";
 const VIETQR_ACCOUNT_NO = "0491000082331";
 const VIETQR_ACCOUNT_NAME = "CONG TY TNHH CONG NGHE VINH KHANG";
-const FREESHIP_THRESHOLD_VND = 199000;
-const FLAT_SHIPPING_FEE_VND = 25000;
+const FREESHIP_THRESHOLD_VND = 500000;
+const FLAT_SHIPPING_FEE_VND = 27000;
 const PROJECT_SLUG = "chu-dong-vkinno";
 const MAX_PUBLIC_BODY_BYTES = 16384;
 // Giới hạn đơn web (chống giữ hết hàng bằng đơn ảo): mỗi SKU ≤ 20, cả đơn ≤ 100 đơn vị.

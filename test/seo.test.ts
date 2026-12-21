@@ -20,7 +20,7 @@ const APPROVED_PRODUCTS: Record<string, { price: number; seo_title: string; meta
     price: 295000,
     seo_title: 'Dung dịch vệ sinh tấm pin mặt trời Solar Shield 5L | VKINNO',
     meta_description:
-      'Solar Shield can 5L đậm đặc, pha 1:20–1:30, pH trung tính, an toàn lớp phủ ARC và khung nhôm. Giá 295.000đ đã gồm VAT, tặng bình xịt 500ml, freeship.',
+      'Solar Shield can 5L đậm đặc, pha 1:20–1:30, pH trung tính, an toàn lớp phủ ARC và khung nhôm. Giá 295.000đ đã gồm VAT 8%, tặng kèm bình xịt 500ml.',
   },
   'bo-chai-xit-500ml-phun-suong': {
     price: 19000,
@@ -38,7 +38,7 @@ const APPROVED_PRODUCTS: Record<string, { price: number; seo_title: string; meta
     price: 45000,
     seo_title: 'Nước lau kính 500ml ClearWay không vệt mờ, 45.000đ | VKINNO',
     meta_description:
-      'Chai xịt lau kính ClearWay 500ml cho gương, cửa sổ, bàn kính: khô nhanh, không mùi Amoniac, pH trung tính. Giá 45.000đ, ghép Bộ 3 Toàn Gia 199.000đ để freeship.',
+      'Chai xịt lau kính ClearWay 500ml cho gương, cửa sổ, bàn kính: khô nhanh, không mùi Amoniac, pH trung tính. Giá 45.000đ, ghép Bộ 3 Toàn Gia 199.000đ.',
   },
   'chai-xit-tay-can-canxi-500ml-an-toan-cho-da-tay-dung-dich-tay-can-canxi-lam-sach-voi-sen-va-nha-tam': {
     price: 69000,
@@ -68,7 +68,7 @@ const APPROVED_PRODUCTS: Record<string, { price: number; seo_title: string; meta
     price: 145000,
     seo_title: 'Combo tẩy cặn canxi + tẩy dầu mỡ bếp 145.000đ | VKINNO',
     meta_description:
-      'Combo Đôi Nhà Sạch: Bossman 500ml tẩy cặn canxi nhà tắm + VKINNO 500ml tẩy dầu mỡ bếp. Giá 145.000đ, rẻ hơn mua lẻ 9.000đ. Thêm chai lau kính để freeship.',
+      'Combo Đôi Nhà Sạch: Bossman 500ml tẩy cặn canxi nhà tắm + VKINNO 500ml tẩy dầu mỡ bếp. Giá 145.000đ đã gồm VAT 8%, rẻ hơn mua lẻ 9.000đ, giao toàn quốc.',
   },
 };
 
@@ -76,12 +76,12 @@ const APPROVED_PAGES: Record<SeoPagePath, { seo_title: string; meta_description:
   '/': {
     seo_title: 'Chất tẩy rửa sinh học nền nước Deion chính hãng | VKINNO',
     meta_description:
-      'Tẩy cặn canxi Bossman, tẩy dầu mỡ bếp, nước lau kính, nước rửa kính ô tô và vệ sinh pin mặt trời. Giá đã gồm VAT, freeship từ 199.000đ, COD, đổi trả 7 ngày.',
+      'Tẩy cặn canxi Bossman, tẩy dầu mỡ bếp, nước lau kính, nước rửa kính ô tô và vệ sinh pin mặt trời. Giá đã gồm VAT, freeship từ 500.000đ, COD, đổi trả 7 ngày.',
   },
   '/san-pham/': {
     seo_title: 'Bảng giá chất tẩy rửa VKINNO: 9 sản phẩm, đã gồm VAT 8%',
     meta_description:
-      '9 sản phẩm từ 19.000đ: tẩy cặn canxi, tẩy dầu mỡ, lau kính, rửa kính ô tô, vệ sinh pin mặt trời. Combo Đôi Nhà Sạch 145.000đ, Bộ 3 Toàn Gia 199.000đ freeship.',
+      '9 sản phẩm từ 19.000đ: tẩy cặn canxi, tẩy dầu mỡ, lau kính, rửa kính ô tô, vệ sinh pin mặt trời. Combo Đôi 145.000đ, Bộ 3 Toàn Gia 199.000đ, gồm VAT 8%.',
   },
   '/gioi-thieu/': {
     seo_title: 'Giới thiệu VKINNO – Công ty TNHH Công nghệ Vĩnh Khang',
@@ -106,7 +106,7 @@ const APPROVED_PAGES: Record<SeoPagePath, { seo_title: string; meta_description:
   '/chinh-sach/': {
     seo_title: 'Chính sách đổi trả 7 ngày, giao hàng, bảo hành | VKINNO',
     meta_description:
-      'Đổi trả trong 7 ngày qua hotline 0938.791.389, thanh toán COD hoặc chuyển khoản VietQR, giao hàng toàn quốc, freeship đơn từ 199.000đ. Xem đủ điều khoản.',
+      'Đổi trả trong 7 ngày qua hotline 0938.791.389, thanh toán COD hoặc chuyển khoản VietQR, giao hàng toàn quốc, freeship đơn từ 500.000đ. Xem đủ điều khoản.',
   },
 };
 
@@ -116,7 +116,7 @@ const APPROVED_VARS: SeoVars = {
   combo: 145000,
   combo_saving: 9000,
   min_price: 19000,
-  freeship: 199000,
+  freeship: 500000,
   count: 9,
 };
 

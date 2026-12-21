@@ -721,14 +721,30 @@ export function renderDetailBody(
 
         ${
           !inactive && product.price_vnd < freeshipThreshold
-            ? `<div class="p-4 rounded-xl bg-[#FFF7ED] border border-[#FED7AA] space-y-2.5">
+            ? (() => {
+                const bo3Total = 199000;
+                const bo3Freeship = bo3Total >= freeshipThreshold;
+                return `<div class="p-4 rounded-xl bg-[#FFF7ED] border border-[#FED7AA] space-y-2.5">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="text-xs font-extrabold text-[#9A3412] uppercase tracking-wide">🎁 Mẹo mua tiết kiệm phí vận chuyển ${esc(vnd(flatShipping))}</span>
+                  <span class="text-xs font-extrabold text-[#9A3412] uppercase tracking-wide">${
+                    bo3Freeship
+                      ? `🎁 Mẹo mua tiết kiệm phí vận chuyển ${esc(vnd(flatShipping))}`
+                      : `🚚 Miễn phí vận chuyển từ ${esc(vnd(freeshipThreshold))}`
+                  }</span>
                   <span class="text-xs font-extrabold bg-[#047857] text-white px-2 py-0.5 rounded-full shrink-0">FREESHIP ${Math.round(freeshipThreshold / 1000)}K</span>
                 </div>
-                <p class="text-sm text-[#7C2D12] leading-relaxed">Chọn <strong>Bộ 3 Toàn Gia</strong> (01 Tẩy cặn canxi Bossman + 01 Tẩy dầu mỡ bếp + 01 Lau kính ClearWay 500ml) để được <strong>Miễn phí vận chuyển toàn quốc</strong>!</p>
-                <button type="button" id="btn-upsell-bundle-199k" class="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-white hover:bg-[#FFEDD5] border border-[#FB923C] text-[#9A3412] font-extrabold text-xs uppercase tracking-wide cursor-pointer transition-colors">+ Chọn ngay Bộ 3 Toàn Gia (Freeship)</button>
-              </div>`
+                <p class="text-sm text-[#7C2D12] leading-relaxed">${
+                  bo3Freeship
+                    ? `Chọn <strong>Bộ 3 Toàn Gia</strong> (01 Tẩy cặn canxi Bossman + 01 Tẩy dầu mỡ bếp + 01 Lau kính ClearWay 500ml) để được <strong>Miễn phí vận chuyển toàn quốc</strong>!`
+                    : `Đơn dưới <strong class="tabular-nums">${esc(vnd(freeshipThreshold))}</strong> phí vận chuyển đồng giá <strong class="tabular-nums">${esc(vnd(flatShipping))}</strong>. Gợi ý <strong>Bộ 3 Toàn Gia</strong> (01 Tẩy cặn canxi Bossman + 01 Tẩy dầu mỡ bếp + 01 Lau kính ClearWay 500ml) dùng trọn bộ nhà tắm – bếp – kính.`
+                }</p>
+                <button type="button" id="btn-upsell-bundle-199k" class="w-full min-h-[44px] px-4 py-2.5 rounded-lg bg-white hover:bg-[#FFEDD5] border border-[#FB923C] text-[#9A3412] font-extrabold text-xs uppercase tracking-wide cursor-pointer transition-colors">${
+                  bo3Freeship
+                    ? '+ Chọn ngay Bộ 3 Toàn Gia (Freeship)'
+                    : '+ Chọn ngay Bộ 3 Toàn Gia'
+                }</button>
+              </div>`;
+              })()
             : ''
         }
 

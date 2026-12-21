@@ -18,7 +18,7 @@ export const products: Product[] = [
     slug: "dung-dich-ve-sinh-tam-pin-mat-troi-solar-shield-dam-dac-giup-tang-hieu-suat-dien-tang-kem-binh-xit",
     seo_title: "Dung dịch vệ sinh tấm pin mặt trời Solar Shield 5L | VKINNO",
     meta_description:
-      "Solar Shield can 5L đậm đặc, pha 1:20–1:30, pH trung tính, an toàn lớp phủ ARC và khung nhôm. Giá {price} đã gồm VAT, tặng bình xịt 500ml, freeship.",
+      "Solar Shield can 5L đậm đặc, pha 1:20–1:30, pH trung tính, an toàn lớp phủ ARC và khung nhôm. Giá {price} đã gồm VAT 8%, tặng kèm bình xịt 500ml.",
     sku: "VK-SOLAR-SHIELD-5L",
     brand: "VKINNO",
     category_id: 1,
@@ -219,7 +219,7 @@ export const products: Product[] = [
     slug: "nuoc-lau-kinh-clearway-glasspro-500ml-sach-nhanh-khong-vet-sang-bong-kinh-nha-van-phong",
     seo_title: "Nước lau kính 500ml ClearWay không vệt mờ, {price} | VKINNO",
     meta_description:
-      "Chai xịt lau kính ClearWay 500ml cho gương, cửa sổ, bàn kính: khô nhanh, không mùi Amoniac, pH trung tính. Giá {price}, ghép Bộ 3 Toàn Gia {bo3} để freeship.",
+      "Chai xịt lau kính ClearWay 500ml cho gương, cửa sổ, bàn kính: khô nhanh, không mùi Amoniac, pH trung tính. Giá {price}, ghép Bộ 3 Toàn Gia {bo3}.",
     sku: "VK-CLEARWAY-GLASSPRO-500ML",
     brand: "VKINNO",
     category_id: 1,
@@ -270,7 +270,7 @@ export const products: Product[] = [
     target_segments: [
       "Gia đình, căn hộ chung cư vệ sinh gương tắm, cửa sổ, bàn kính",
       "Quán cafe, cửa hàng thời trang, văn phòng làm việc",
-      "Khách ghép thêm vào Combo Nhà tắm & Bếp để tròn Bộ 3 Toàn Gia 199.000đ nhận Freeship",
+      "Khách ghép thêm vào Combo Nhà tắm & Bếp để tròn Bộ 3 Toàn Gia 199.000đ tiện lợi",
     ],
     usage_instructions: [
       "Bước 1: Xoay đầu vòi sang chế độ SPRAY.",
@@ -560,7 +560,7 @@ export const products: Product[] = [
     demo_video: BOSSMAN_DEMO,
     seo_title: "Combo tẩy cặn canxi + tẩy dầu mỡ bếp {price} | VKINNO",
     meta_description:
-      "Combo Đôi Nhà Sạch: Bossman 500ml tẩy cặn canxi nhà tắm + VKINNO 500ml tẩy dầu mỡ bếp. Giá {price}, rẻ hơn mua lẻ {combo_saving}. Thêm chai lau kính để freeship.",
+      "Combo Đôi Nhà Sạch: Bossman 500ml tẩy cặn canxi nhà tắm + VKINNO 500ml tẩy dầu mỡ bếp. Giá {price} đã gồm VAT 8%, rẻ hơn mua lẻ {combo_saving}, giao toàn quốc.",
     sku: "VK-COMBO-BOSSMAN-VKINNO-500ML",
     brand: "VKINNO",
     category_id: 1,
@@ -609,7 +609,7 @@ export const products: Product[] = [
     target_segments: [
       "Gia đình tổng vệ sinh phòng tắm và gian bếp định kỳ cuối tuần",
       "Quà tặng tân gia căn hộ chung cư thiết thực",
-      "Gợi ý nâng cấp: Mua thêm 01 chai Nước lau kính ClearWay 500ml (45.000đ) + Chai xịt PET (19.000đ) hoặc Bộ 3 Toàn Gia từ 199.000đ để nhận Freeship toàn quốc!",
+      "Gợi ý nâng cấp: Mua thêm 01 chai Nước lau kính ClearWay 500ml (45.000đ) để thành Bộ 3 Toàn Gia 199.000đ (miễn phí vận chuyển cho đơn từ 500.000đ).",
     ],
     usage_instructions: [
       "Khu vực Nhà tắm (Chai Bossman): Xịt lên vách kính khô / vòi sen, ủ 5–15 phút (vòi mạ 3–5 phút), xoa nhẹ bằng mút mềm rồi xả sạch nước và gạt khô.",

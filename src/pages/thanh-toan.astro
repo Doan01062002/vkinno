@@ -5,7 +5,7 @@ import Icon from "../components/Icon.astro";
 import { SITE_CONFIG } from "../data/siteConfig";
 
 const freeshipThreshold = SITE_CONFIG.freeshipThresholdVnd;
-// siteConfig không có defaultShippingFeeVnd (trước đây ra undefined -> tổng NaN khi đơn < 199.000đ)
+// siteConfig không có defaultShippingFeeVnd (trước đây ra undefined -> tổng NaN khi đơn < 500.000đ)
 const defaultShipping = SITE_CONFIG.flatShippingFeeVnd;
 ---
 
@@ -43,7 +43,7 @@ const defaultShipping = SITE_CONFIG.flatShippingFeeVnd;
         </div>
         <h2 class="text-lg sm:text-xl font-extrabold text-[#0F172A] font-montserrat uppercase">Giỏ hàng chưa có sản phẩm</h2>
         <p class="text-sm text-[#475569] max-w-md mx-auto leading-relaxed">
-          Vui lòng chọn sản phẩm vào giỏ trước khi đặt hàng, hoặc chọn nhanh Bộ 3 Toàn Gia 199.000 ₫ (Miễn phí vận chuyển) ngay bên dưới.
+          Vui lòng chọn sản phẩm vào giỏ trước khi đặt hàng, hoặc chọn nhanh Bộ 3 Toàn Gia 199.000 ₫ ngay bên dưới.
         </p>
         <div class="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
           <button
@@ -51,7 +51,7 @@ const defaultShipping = SITE_CONFIG.flatShippingFeeVnd;
             id="btn-empty-quick-bundle"
             class="w-full sm:w-auto min-h-[48px] px-6 py-3 rounded-xl bg-[#FF8A15] hover:bg-[#E57600] text-[#0F1638] font-extrabold text-xs uppercase tracking-wider cursor-pointer transition-colors"
           >
-            🎁 Đặt ngay Bộ 3 Toàn Gia 199.000 ₫ (Freeship)
+            🎁 Đặt ngay Bộ 3 Toàn Gia 199.000 ₫
           </button>
           <a
             href="/san-pham"
@@ -72,7 +72,7 @@ const defaultShipping = SITE_CONFIG.flatShippingFeeVnd;
             id="btn-checkout-upsell-glass"
             class="hidden min-h-11 px-3.5 py-1.5 rounded-lg bg-[#FFF7ED] hover:bg-[#FFEDD5] border border-[#FED7AA] text-xs font-extrabold text-[#9A3412] shrink-0 cursor-pointer"
           >
-            + Thêm Lau kính ClearWay 45.000 ₫ để Freeship
+            + Thêm Lau kính ClearWay 45.000 ₫
           </button>
         </div>
 
@@ -284,7 +284,7 @@ const defaultShipping = SITE_CONFIG.flatShippingFeeVnd;
               </div>
               <div class="flex justify-between">
                 <span>Phí vận chuyển</span>
-                <span class="text-[#0F172A] font-extrabold tabular-nums" id="checkout-shipping">25.000 ₫</span>
+                <span class="text-[#0F172A] font-extrabold tabular-nums" id="checkout-shipping">27.000 ₫</span>
               </div>
               <div class="border-t border-[#E2E8F0] pt-2.5 flex justify-between text-[#0F172A] font-extrabold text-base">
                 <span>Tổng thanh toán</span>

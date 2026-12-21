@@ -172,7 +172,7 @@ describe('Quản trị Trang web & Cấu hình hiển thị công khai', () => {
     expect(prodJson.flat_shipping_fee_vnd).toBe(35000);
     expect(prodJson.site_config.notice_banner).toBe('Nhập VKINNO10 giảm 10% đơn đầu tiên');
 
-    // 3 chai tẩy dầu mỡ (3 * 85.000 = 255.000): trước đây >= 199k nên freeship, nay < 300k phải tính phí ship mới 35.000
+    // 3 chai tẩy dầu mỡ (3 * 85.000 = 255.000 < 300.000): phải tính phí ship mới 35.000 theo cấu hình vừa lưu
     const underRes = await callWorker(
       new Request('https://test.local/api/orders', {
         method: 'POST',
