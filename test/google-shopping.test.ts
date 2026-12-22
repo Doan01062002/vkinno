@@ -124,7 +124,25 @@ describe('Migration 0017 & Google Shopping feed / JSON-LD', () => {
     expect(xml).toContain('<g:brand>VKINNO</g:brand>');
     expect(xml).toContain('<g:condition>new</g:condition>');
     expect(xml).toContain('<g:mpn>VK-SOLAR-SHIELD-5L</g:mpn>');
+    expect(xml).toContain('<g:gtin>8938520377024</g:gtin>');
+    expect(xml).toContain('<g:identifier_exists>yes</g:identifier_exists>');
     expect(xml).toContain('<g:identifier_exists>no</g:identifier_exists>');
+
+    const itemBlocks = xml.split('<item>').slice(1).map((block) => block.split('</item>')[0]);
+    expect(itemBlocks).toHaveLength(9);
+    for (const block of itemBlocks) {
+      if (block.includes('<g:id>VK-SOLAR-SHIELD-5L</g:id>')) {
+        expect(block).toContain('<g:mpn>VK-SOLAR-SHIELD-5L</g:mpn>');
+        expect(block).toContain('<g:gtin>8938520377024</g:gtin>');
+        expect(block).toContain('<g:identifier_exists>yes</g:identifier_exists>');
+        expect(block).not.toContain('<g:identifier_exists>no</g:identifier_exists>');
+      } else {
+        expect(block).not.toContain('<g:gtin>');
+        expect(block).toContain('<g:identifier_exists>no</g:identifier_exists>');
+        expect(block).not.toContain('<g:identifier_exists>yes</g:identifier_exists>');
+      }
+    }
+
     expect(xml).toContain('<g:availability>in_stock</g:availability>');
     expect(xml).toContain('https://vkinno.vn/images/products/vk-solar-shield-5l.jpg');
     expect(xml).toContain('Tẩy dầu mỡ bếp từ &amp; hút mùi');
@@ -190,6 +208,7 @@ describe('Migration 0017 & Google Shopping feed / JSON-LD', () => {
     expect(match).not.toBeNull();
     const schema = JSON.parse(match![1]);
     expect(schema.mpn).toBe('VK-BOSSMAN-DESCALER-500ML');
+    expect(schema.gtin13).toBeUndefined();
     expect(schema.brand?.name).toBe('VKINNO');
     expect(schema.offers?.shippingDetails).toEqual({
       '@type': 'OfferShippingDetails',
@@ -203,6 +222,18 @@ describe('Migration 0017 & Google Shopping feed / JSON-LD', () => {
         addressCountry: 'VN',
       },
     });
+
+    const solarHtml = await (
+      await callWorker(
+        new Request(`https://vkinno.vn/san-pham/${EXPECTED_SLUGS['VK-SOLAR-SHIELD-5L']}`),
+        env,
+      )
+    ).text();
+    const solarMatch = solarHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+    expect(solarMatch).not.toBeNull();
+    const solarSchema = JSON.parse(solarMatch![1]);
+    expect(solarSchema.mpn).toBe('VK-SOLAR-SHIELD-5L');
+    expect(solarSchema.gtin13).toBe('8938520377024');
   });
 
   it('GET /api/admin/website/overview khai báo /google-shopping.xml trong endpoints', async () => {

@@ -19,6 +19,9 @@ import { categoryIdFromName, loadResolvedCatalog, type ResolvedCatalogProduct } 
 
 // Cho phép gạch ngang liên tiếp như `---` ở slug combo kế thừa từ Haravan, vẫn chặn `.` `/` và đầu/cuối là `-`.
 const SLUG_RE = /^[a-z0-9]+(?:-+[a-z0-9]+)*$/;
+const PRODUCT_GTIN: Record<string, string> = {
+  'VK-SOLAR-SHIELD-5L': '8938520377024',
+};
 const HTML_HEADERS = {
   'Content-Type': 'text/html; charset=utf-8',
   'X-Content-Type-Options': 'nosniff',
@@ -984,6 +987,7 @@ function buildGoogleShoppingFeed(
     const brand = (p.brand || 'VKINNO').trim() || 'VKINNO';
     const shippingFee = shippingFeeForPrice(p.price_vnd, freeshipThresholdVnd, flatShippingFeeVnd);
     const googleCategory = googleCategoryForProduct(p);
+    const gtin = Object.prototype.hasOwnProperty.call(PRODUCT_GTIN, p.sku) ? PRODUCT_GTIN[p.sku] : undefined;
     return [
       '    <item>',
       `      <g:id>${esc(p.sku)}</g:id>`,
@@ -996,7 +1000,8 @@ function buildGoogleShoppingFeed(
       `      <g:brand>${esc(brand)}</g:brand>`,
       '      <g:condition>new</g:condition>',
       `      <g:mpn>${esc(p.sku)}</g:mpn>`,
-      '      <g:identifier_exists>no</g:identifier_exists>',
+      ...(gtin ? [`      <g:gtin>${esc(gtin)}</g:gtin>`] : []),
+      `      <g:identifier_exists>${gtin ? 'yes' : 'no'}</g:identifier_exists>`,
       `      <g:google_product_category>${esc(googleCategory)}</g:google_product_category>`,
       '      <g:shipping>',
       '        <g:country>VN</g:country>',
@@ -1141,6 +1146,9 @@ export async function handleProductsPublic(request: Request, env: Env, url: URL,
       siteConfig.freeship_threshold_vnd,
       siteConfig.flat_shipping_fee_vnd,
     );
+    const gtin = Object.prototype.hasOwnProperty.call(PRODUCT_GTIN, product.sku)
+      ? PRODUCT_GTIN[product.sku]
+      : undefined;
     const productSchema: Record<string, unknown> = {
       '@context': 'https://schema.org',
       '@type': 'Product',
@@ -1148,6 +1156,7 @@ export async function handleProductsPublic(request: Request, env: Env, url: URL,
       description: product.short_description || product.description || seo.description,
       sku: product.sku,
       mpn: product.sku,
+      ...(gtin ? { gtin13: gtin } : {}),
       image: [toAbsoluteUrl(product.image_url)],
       brand: { '@type': 'Brand', name: product.brand || 'VKINNO' },
       offers: {
