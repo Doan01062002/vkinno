@@ -146,6 +146,11 @@ describe('Migration 0017 & Google Shopping feed / JSON-LD', () => {
         expect(block).toContain('<g:gtin>8938520377963</g:gtin>');
         expect(block).toContain('<g:identifier_exists>yes</g:identifier_exists>');
         expect(block).not.toContain('<g:identifier_exists>no</g:identifier_exists>');
+      } else if (block.includes('<g:id>VK-BOSSMAN-DESCALER-500ML</g:id>')) {
+        expect(block).toContain('<g:mpn>VK-BOSSMAN-DESCALER-500ML</g:mpn>');
+        expect(block).toContain('<g:gtin>8938520377017</g:gtin>');
+        expect(block).toContain('<g:identifier_exists>yes</g:identifier_exists>');
+        expect(block).not.toContain('<g:identifier_exists>no</g:identifier_exists>');
       } else {
         expect(block).not.toContain('<g:gtin>');
         expect(block).toContain('<g:identifier_exists>no</g:identifier_exists>');
@@ -218,7 +223,7 @@ describe('Migration 0017 & Google Shopping feed / JSON-LD', () => {
     expect(match).not.toBeNull();
     const schema = JSON.parse(match![1]);
     expect(schema.mpn).toBe('VK-BOSSMAN-DESCALER-500ML');
-    expect(schema.gtin13).toBeUndefined();
+    expect(schema.gtin13).toBe('8938520377017');
     expect(schema.brand?.name).toBe('VKINNO');
     expect(schema.offers?.shippingDetails).toEqual({
       '@type': 'OfferShippingDetails',
