@@ -136,6 +136,11 @@ describe('Migration 0017 & Google Shopping feed / JSON-LD', () => {
         expect(block).toContain('<g:gtin>8938520377024</g:gtin>');
         expect(block).toContain('<g:identifier_exists>yes</g:identifier_exists>');
         expect(block).not.toContain('<g:identifier_exists>no</g:identifier_exists>');
+      } else if (block.includes('<g:id>VK-CLEARWAY-GLASSPRO-500ML</g:id>')) {
+        expect(block).toContain('<g:mpn>VK-CLEARWAY-GLASSPRO-500ML</g:mpn>');
+        expect(block).toContain('<g:gtin>8938520377055</g:gtin>');
+        expect(block).toContain('<g:identifier_exists>yes</g:identifier_exists>');
+        expect(block).not.toContain('<g:identifier_exists>no</g:identifier_exists>');
       } else {
         expect(block).not.toContain('<g:gtin>');
         expect(block).toContain('<g:identifier_exists>no</g:identifier_exists>');
@@ -234,6 +239,20 @@ describe('Migration 0017 & Google Shopping feed / JSON-LD', () => {
     const solarSchema = JSON.parse(solarMatch![1]);
     expect(solarSchema.mpn).toBe('VK-SOLAR-SHIELD-5L');
     expect(solarSchema.gtin13).toBe('8938520377024');
+
+    const clearwayHtml = await (
+      await callWorker(
+        new Request(
+          'https://vkinno.vn/san-pham/nuoc-lau-kinh-clearway-glasspro-500ml-sach-nhanh-khong-vet-sang-bong-kinh-nha-van-phong',
+        ),
+        env,
+      )
+    ).text();
+    const clearwayMatch = clearwayHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+    expect(clearwayMatch).not.toBeNull();
+    const clearwaySchema = JSON.parse(clearwayMatch![1]);
+    expect(clearwaySchema.mpn).toBe('VK-CLEARWAY-GLASSPRO-500ML');
+    expect(clearwaySchema.gtin13).toBe('8938520377055');
   });
 
   it('sản phẩm NEXCLEAN500ML xuất đúng mã vạch 8938520377079 trên feed Google Shopping và JSON-LD', async () => {

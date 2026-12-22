@@ -22,6 +22,7 @@ const SLUG_RE = /^[a-z0-9]+(?:-+[a-z0-9]+)*$/;
 const PRODUCT_GTIN: Record<string, string> = {
   'VK-SOLAR-SHIELD-5L': '8938520377024',
   'NEXCLEAN500ML': '8938520377079',
+  'VK-CLEARWAY-GLASSPRO-500ML': '8938520377055',
 };
 const HTML_HEADERS = {
   'Content-Type': 'text/html; charset=utf-8',
