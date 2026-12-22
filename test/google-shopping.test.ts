@@ -236,6 +236,54 @@ describe('Migration 0017 & Google Shopping feed / JSON-LD', () => {
     expect(solarSchema.gtin13).toBe('8938520377024');
   });
 
+  it('sản phẩm NEXCLEAN500ML xuất đúng mã vạch 8938520377079 trên feed Google Shopping và JSON-LD', async () => {
+    const slug = 'nexclean-500ml';
+    await env.DB.prepare(
+      `INSERT INTO products (
+        sku, product_id, name, slug, price_vnd, listed_price_vnd, stock_qty, reserved_qty,
+        unit, category, is_active, image_url, description
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(
+        'NEXCLEAN500ML',
+        9901,
+        'VKINNO NexClean 500ml',
+        slug,
+        150000,
+        180000,
+        20,
+        0,
+        'chai',
+        'Tẩy Rửa Gia Đình & Pin Mặt Trời',
+        1,
+        '/images/products/nexclean-500ml.jpg',
+        'Dung dịch vệ sinh đa năng NexClean 500ml',
+      )
+      .run();
+
+    const feedRes = await callWorker(new Request('https://vkinno.vn/google-shopping.xml'), env);
+    expect(feedRes.status).toBe(200);
+    const xml = await feedRes.text();
+    const itemBlocks = xml.split('<item>').slice(1).map((block) => block.split('</item>')[0]);
+    expect(itemBlocks).toHaveLength(10);
+
+    const nexcleanBlock = itemBlocks.find((block) => block.includes('<g:id>NEXCLEAN500ML</g:id>'));
+    expect(nexcleanBlock).toBeDefined();
+    expect(nexcleanBlock).toContain('<g:mpn>NEXCLEAN500ML</g:mpn>');
+    expect(nexcleanBlock).toContain('<g:gtin>8938520377079</g:gtin>');
+    expect(nexcleanBlock).toContain('<g:identifier_exists>yes</g:identifier_exists>');
+    expect(nexcleanBlock).not.toContain('<g:identifier_exists>no</g:identifier_exists>');
+
+    const html = await (
+      await callWorker(new Request(`https://vkinno.vn/san-pham/${slug}`), env)
+    ).text();
+    const match = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+    expect(match).not.toBeNull();
+    const schema = JSON.parse(match![1]);
+    expect(schema.mpn).toBe('NEXCLEAN500ML');
+    expect(schema.gtin13).toBe('8938520377079');
+  });
+
   it('GET /api/admin/website/overview khai báo /google-shopping.xml trong endpoints', async () => {
     const res = await api(env, '/website/overview', {}, admin);
     expect(res.status).toBe(200);
