@@ -141,6 +141,11 @@ describe('Migration 0017 & Google Shopping feed / JSON-LD', () => {
         expect(block).toContain('<g:gtin>8938520377055</g:gtin>');
         expect(block).toContain('<g:identifier_exists>yes</g:identifier_exists>');
         expect(block).not.toContain('<g:identifier_exists>no</g:identifier_exists>');
+      } else if (block.includes('<g:id>VK-CLEARWAY-AUTO-5L</g:id>')) {
+        expect(block).toContain('<g:mpn>VK-CLEARWAY-AUTO-5L</g:mpn>');
+        expect(block).toContain('<g:gtin>8938520377963</g:gtin>');
+        expect(block).toContain('<g:identifier_exists>yes</g:identifier_exists>');
+        expect(block).not.toContain('<g:identifier_exists>no</g:identifier_exists>');
       } else {
         expect(block).not.toContain('<g:gtin>');
         expect(block).toContain('<g:identifier_exists>no</g:identifier_exists>');
@@ -253,6 +258,20 @@ describe('Migration 0017 & Google Shopping feed / JSON-LD', () => {
     const clearwaySchema = JSON.parse(clearwayMatch![1]);
     expect(clearwaySchema.mpn).toBe('VK-CLEARWAY-GLASSPRO-500ML');
     expect(clearwaySchema.gtin13).toBe('8938520377055');
+
+    const clearwayAutoHtml = await (
+      await callWorker(
+        new Request(
+          'https://vkinno.vn/san-pham/nuoc-rua-kinh-o-to-chuyen-dung-clearway-chong-bam-nuoc-sach-sau-an-toan-voi-can-gat-va-be-mat-kinh',
+        ),
+        env,
+      )
+    ).text();
+    const clearwayAutoMatch = clearwayAutoHtml.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+    expect(clearwayAutoMatch).not.toBeNull();
+    const clearwayAutoSchema = JSON.parse(clearwayAutoMatch![1]);
+    expect(clearwayAutoSchema.mpn).toBe('VK-CLEARWAY-AUTO-5L');
+    expect(clearwayAutoSchema.gtin13).toBe('8938520377963');
   });
 
   it('sản phẩm NEXCLEAN500ML xuất đúng mã vạch 8938520377079 trên feed Google Shopping và JSON-LD', async () => {

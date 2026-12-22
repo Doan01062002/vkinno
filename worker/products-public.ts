@@ -23,6 +23,7 @@ const PRODUCT_GTIN: Record<string, string> = {
   'VK-SOLAR-SHIELD-5L': '8938520377024',
   'NEXCLEAN500ML': '8938520377079',
   'VK-CLEARWAY-GLASSPRO-500ML': '8938520377055',
+  'VK-CLEARWAY-AUTO-5L': '8938520377963',
 };
 const HTML_HEADERS = {
   'Content-Type': 'text/html; charset=utf-8',
