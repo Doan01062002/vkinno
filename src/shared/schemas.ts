@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { VIDEO_PLATFORMS, isSafeHttpsUrl, isSafeImageUrl } from './videos';
 
 /** Schema dùng chung giữa Worker và giao diện quản trị. */
 export const idSchema = z.coerce.number().int().positive();
@@ -400,3 +401,64 @@ export const reviewUpdateInput = z
   .refine((v) => Object.keys(v).length > 0, 'Vui lòng chọn ít nhất một thông tin cần cập nhật.');
 
 export type ReviewUpdateInput = z.infer<typeof reviewUpdateInput>;
+
+// ---------------------------------------------------------------------------
+// Video hướng dẫn (link ngoài YouTube / TikTok / Shopee / Khác)
+// ---------------------------------------------------------------------------
+
+export const videoPlatformSchema = z.enum(VIDEO_PLATFORMS);
+
+export const videoHttpsUrlSchema = z
+  .string()
+  .trim()
+  .min(1, 'Vui lòng nhập đường dẫn video')
+  .max(1000, 'Đường dẫn tối đa 1000 ký tự')
+  .refine(isSafeHttpsUrl, 'Đường dẫn video phải bắt đầu bằng https://');
+
+export const videoThumbnailUrlSchema = z
+  .string()
+  .trim()
+  .max(1000, 'Đường dẫn ảnh tối đa 1000 ký tự')
+  .refine(isSafeImageUrl, 'Ảnh đại diện phải bắt đầu bằng https://, /files/ hoặc /images/')
+  .default('');
+
+const tutorialVideoFields = {
+  title: z.string().trim().min(1, 'Vui lòng nhập tiêu đề video').max(200, 'Tiêu đề tối đa 200 ký tự'),
+  description: z.string().trim().max(1000, 'Mô tả tối đa 1000 ký tự').default(''),
+  platform: videoPlatformSchema.optional(),
+  video_url: videoHttpsUrlSchema,
+  thumbnail_url: videoThumbnailUrlSchema,
+  product_sku: z.string().trim().max(64).default(''),
+  sort_order: z.coerce.number().int().min(0).max(99999).default(0),
+  is_active: flag.default(1),
+};
+
+export const tutorialVideoInput = z.object(tutorialVideoFields);
+
+export type TutorialVideoInput = z.input<typeof tutorialVideoInput>;
+
+export const tutorialVideoUpdateInput = z
+  .object({
+    title: tutorialVideoFields.title.optional(),
+    description: z.string().trim().max(1000, 'Mô tả tối đa 1000 ký tự').optional(),
+    platform: videoPlatformSchema.optional(),
+    video_url: videoHttpsUrlSchema.optional(),
+    thumbnail_url: z
+      .string()
+      .trim()
+      .max(1000, 'Đường dẫn ảnh tối đa 1000 ký tự')
+      .refine(isSafeImageUrl, 'Ảnh đại diện phải bắt đầu bằng https://, /files/ hoặc /images/')
+      .optional(),
+    product_sku: z.string().trim().max(64).optional(),
+    sort_order: z.coerce.number().int().min(0).max(99999).optional(),
+    is_active: flag.optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, 'Vui lòng chọn ít nhất một thông tin cần cập nhật.');
+
+export type TutorialVideoUpdateInput = z.input<typeof tutorialVideoUpdateInput>;
+
+export const tutorialVideoListQuery = pageQuerySchema.extend({
+  platform: videoPlatformSchema.optional(),
+  is_active: z.enum(['0', '1']).optional(),
+  product_sku: z.string().trim().max(64).optional(),
+});

@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   Newspaper,
   Package,
+  PlayCircle,
   Settings,
   ShoppingCart,
   Star,
@@ -40,6 +41,7 @@ import { Reports } from './pages/Reports';
 import { QuoteEdit } from './pages/QuoteEdit';
 import { Quotes } from './pages/Quotes';
 import { Reviews } from './pages/Reviews';
+import { Videos } from './pages/Videos';
 import { Settings as SettingsPage } from './pages/Settings';
 import { StockDocEdit } from './pages/StockDocEdit';
 import { StockDocs } from './pages/StockDocs';
@@ -74,6 +76,7 @@ export const MENU: MenuItem[] = [
   { slug: 'bai-viet', label: 'Bài viết', icon: Newspaper, anyOf: ['blog'] },
   { slug: 'trang-web', label: 'Trang web', icon: Globe, anyOf: ['website'] },
   { slug: 'danh-gia', label: 'Đánh giá', icon: Star, anyOf: ['website'] },
+  { slug: 'video', label: 'Video hướng dẫn', icon: PlayCircle, anyOf: ['website'] },
   { slug: 'bao-cao', label: 'Báo cáo', icon: BarChart3, anyOf: ['reports'] },
   { slug: 'nhat-ky', label: 'Nhật ký', icon: History, anyOf: ['audit'] },
   { slug: 'cai-dat', label: 'Cài đặt', icon: Settings, adminOnly: true },
@@ -117,6 +120,7 @@ const SCREENS: Record<string, ReactNode> = {
   'bai-viet': <Blog tab="posts" />,
   'trang-web': <Website tab="leads" />,
   'danh-gia': <Reviews />,
+  video: <Videos />,
   'nhat-ky': <AuditLogsPage />,
 };
 

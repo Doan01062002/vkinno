@@ -1,0 +1,363 @@
+---
+import Layout from "../layouts/Layout.astro";
+import Breadcrumb from "../components/Breadcrumb.astro";
+import Icon from "../components/Icon.astro";
+import { SITE_CONFIG } from "../data/siteConfig";
+import { svg } from "../shared/icons";
+
+const title = "Video hướng dẫn sử dụng sản phẩm thực tế | VKINNO";
+const description =
+  "Tổng hợp video hướng dẫn sử dụng thực tế các sản phẩm VKINNO trên YouTube, TikTok và Shopee Video: tẩy cặn canxi, tẩy dầu mỡ, lau kính và pin mặt trời.";
+
+const schemaData = {
+  "@context": "https://schema.org",
+  "@type": "CollectionPage",
+  name: "Video hướng dẫn sử dụng VKINNO",
+  description,
+  url: `${SITE_CONFIG.siteUrl}/video-huong-dan`,
+  isPartOf: {
+    "@type": "WebSite",
+    name: "VKINNO",
+    url: SITE_CONFIG.siteUrl,
+  },
+};
+
+const iconSvg = {
+  play: svg("play", "text-2xl ml-0.5"),
+  arrowRight: svg("arrow-right", "text-xs"),
+  store: svg("store", "text-xs"),
+};
+---
+
+<Layout
+  title={title}
+  description={description}
+  canonicalUrl={`${SITE_CONFIG.siteUrl}/video-huong-dan`}
+  schemaData={schemaData}
+>
+  <div class="max-w-7xl mx-auto px-4 sm:px-8 py-6 sm:py-10 space-y-8 font-inter">
+    <Breadcrumb
+      items={[
+        { label: "Trang chủ", href: "/" },
+        { label: "Video hướng dẫn" },
+      ]}
+    />
+
+    <!-- Hero Header -->
+    <section class="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0F1638] via-[#1E2B6B] to-[#151E4B] p-6 sm:p-10 text-white shadow-md">
+      <div class="relative z-10 max-w-3xl space-y-3">
+        <span class="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider text-[#FF8A15]">
+          <Icon name="circle-play" class="text-sm" />
+          <span>Thư viện video thực tế</span>
+        </span>
+        <h1 class="font-display text-2xl sm:text-4xl font-extrabold leading-tight">
+          Video Hướng Dẫn Sử Dụng Sản Phẩm VKINNO
+        </h1>
+        <p class="text-sm sm:text-base text-slate-200 leading-relaxed">
+          Xem nhanh cách pha loãng, thời gian ủ hoạt chất và kết quả làm sạch thực tế trên YouTube, TikTok và Shopee Video — bấm vào từng thẻ để mở xem trực tiếp.
+        </p>
+      </div>
+    </section>
+
+    <!-- Platform Filter Tabs -->
+    <div class="flex flex-wrap items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-[#E2E8F0] shadow-xs">
+      <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Lọc theo nền tảng" id="video-filter-tabs">
+        <button
+          type="button"
+          data-platform-filter=""
+          aria-pressed="true"
+          class="video-tab-btn min-h-[40px] px-4 py-1.5 rounded-xl border text-xs font-extrabold transition-colors cursor-pointer bg-[#1E2B6B] text-white border-[#1E2B6B]"
+        >
+          Tất cả
+        </button>
+        <button
+          type="button"
+          data-platform-filter="YOUTUBE"
+          aria-pressed="false"
+          class="video-tab-btn min-h-[40px] px-4 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer bg-[#F8FAFC] text-[#334155] border-[#CBD5E1] hover:border-[#DC2626] hover:text-[#DC2626]"
+        >
+          YouTube
+        </button>
+        <button
+          type="button"
+          data-platform-filter="TIKTOK"
+          aria-pressed="false"
+          class="video-tab-btn min-h-[40px] px-4 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer bg-[#F8FAFC] text-[#334155] border-[#CBD5E1] hover:border-[#0F172A] hover:text-[#0F172A]"
+        >
+          TikTok
+        </button>
+        <button
+          type="button"
+          data-platform-filter="SHOPEE"
+          aria-pressed="false"
+          class="video-tab-btn min-h-[40px] px-4 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer bg-[#F8FAFC] text-[#334155] border-[#CBD5E1] hover:border-[#EA580C] hover:text-[#EA580C]"
+        >
+          Shopee Video
+        </button>
+        <button
+          type="button"
+          data-platform-filter="OTHER"
+          aria-pressed="false"
+          class="video-tab-btn min-h-[40px] px-4 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer bg-[#F8FAFC] text-[#334155] border-[#CBD5E1] hover:border-[#1E2B6B] hover:text-[#1E2B6B]"
+        >
+          Nền tảng khác
+        </button>
+      </div>
+      <p class="text-xs font-bold text-[#475569] tabular-nums" id="video-count-label">Đang tải danh sách video…</p>
+    </div>
+
+    <!-- Loading Skeleton -->
+    <div id="videos-loading" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+      {[1, 2, 3].map(() => (
+        <div class="rounded-2xl border border-[#E2E8F0] bg-white overflow-hidden animate-pulse">
+          <div class="aspect-video bg-slate-200"></div>
+          <div class="p-5 space-y-3">
+            <div class="h-4 bg-slate-200 rounded w-3/4"></div>
+            <div class="h-3 bg-slate-100 rounded w-full"></div>
+            <div class="h-9 bg-slate-200 rounded-xl w-1/2 mt-4"></div>
+          </div>
+        </div>
+      ))}
+    </div>
+
+    <!-- Video Grid -->
+    <div id="videos-grid" class="hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6"></div>
+
+    <!-- Empty State -->
+    <div id="videos-empty" class="hidden rounded-2xl border border-dashed border-[#CBD5E1] bg-white p-10 sm:p-14 text-center space-y-4">
+      <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-[#EEF2FF] text-[#1E2B6B]">
+        <Icon name="circle-play" class="text-3xl" />
+      </div>
+      <h2 class="font-display text-lg font-extrabold text-[#0F172A]">Chưa có video hướng dẫn nào</h2>
+      <p class="text-sm text-[#475569] max-w-md mx-auto">
+        Hiện chưa có video phù hợp với bộ lọc này. Bạn có thể xem toàn bộ sản phẩm hoặc liên hệ Zalo để nhận hướng dẫn sử dụng chi tiết.
+      </p>
+      <div class="flex flex-wrap items-center justify-center gap-3 pt-2">
+        <a
+          href="/san-pham"
+          class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-[#1E2B6B] px-5 py-2.5 text-xs font-extrabold uppercase tracking-wide text-white hover:bg-[#151E4B] transition-colors"
+        >
+          Xem cửa hàng VKINNO
+        </a>
+        <a
+          href={SITE_CONFIG.zaloUrl}
+          data-site-zalo
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl border border-[#CBD5E1] bg-white px-5 py-2.5 text-xs font-extrabold uppercase tracking-wide text-[#0052CC] hover:bg-[#F8FAFC] transition-colors"
+        >
+          Hỏi kỹ thuật qua Zalo
+        </a>
+      </div>
+    </div>
+
+    <!-- Error State -->
+    <div id="videos-error" class="hidden rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-6 text-center space-y-3">
+      <p class="text-sm font-bold text-[#991B1B]">Không tải được danh sách video hướng dẫn. Vui lòng thử lại sau ít phút.</p>
+      <button
+        type="button"
+        id="videos-retry-btn"
+        class="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#991B1B] px-5 py-2 text-xs font-extrabold text-white cursor-pointer"
+      >
+        Thử tải lại
+      </button>
+    </div>
+  </div>
+</Layout>
+
+<script is:inline define:vars={{ iconSvg }}>
+  const PLATFORM_META = {
+    YOUTUBE: {
+      label: "YouTube",
+      cta: "Xem trên YouTube",
+      badgeClass: "bg-[#DC2626] text-white",
+      surfaceClass: "from-[#991B1B] via-[#DC2626] to-[#7F1D1D]",
+    },
+    TIKTOK: {
+      label: "TikTok",
+      cta: "Xem trên TikTok",
+      badgeClass: "bg-[#0F172A] text-white",
+      surfaceClass: "from-[#0F172A] via-[#1E293B] to-[#0F1638]",
+    },
+    SHOPEE: {
+      label: "Shopee Video",
+      cta: "Xem trên Shopee",
+      badgeClass: "bg-[#EA580C] text-white",
+      surfaceClass: "from-[#C2410C] via-[#EA580C] to-[#9A3412]",
+    },
+    OTHER: {
+      label: "Video khác",
+      cta: "Xem video",
+      badgeClass: "bg-[#1E2B6B] text-white",
+      surfaceClass: "from-[#1E2B6B] via-[#28398C] to-[#0F1638]",
+    },
+  };
+
+  const escHtml = (s) =>
+    String(s ?? "")
+      .replaceAll("&", "&amp;")
+      .replaceAll("<", "&lt;")
+      .replaceAll(">", "&gt;")
+      .replaceAll('"', "&quot;")
+      .replaceAll("'", "&#39;");
+
+  const isSafeHttpsUrl = (raw) => {
+    try {
+      const u = new URL(String(raw || "").trim());
+      return u.protocol === "https:" && Boolean(u.hostname);
+    } catch {
+      return false;
+    }
+  };
+
+  const isSafeImageUrl = (raw) => {
+    const t = String(raw || "").trim();
+    if (!t) return false;
+    if (t.startsWith("/files/") || t.startsWith("/images/")) {
+      return !t.includes("..") && !t.startsWith("//") && !/\s/.test(t);
+    }
+    return isSafeHttpsUrl(t);
+  };
+
+  let allVideos = [];
+  let activePlatform = "";
+
+  const loadingEl = document.getElementById("videos-loading");
+  const gridEl = document.getElementById("videos-grid");
+  const emptyEl = document.getElementById("videos-empty");
+  const errorEl = document.getElementById("videos-error");
+  const countEl = document.getElementById("video-count-label");
+
+  function renderFallbackBanner(meta) {
+    return `<div class="video-thumb-fallback w-full h-full bg-gradient-to-br ${meta.surfaceClass} flex flex-col items-center justify-center p-6 text-center text-white">
+      <img src="/logo.png" alt="VKINNO" class="h-8 w-auto bg-white/95 rounded-lg px-2 py-1 mb-2 object-contain" loading="lazy" />
+      <span class="text-xs font-extrabold uppercase tracking-wider text-white/90">${escHtml(meta.label)}</span>
+    </div>`;
+  }
+
+  function renderVideoCard(video) {
+    if (!isSafeHttpsUrl(video.video_url)) return "";
+    const meta = PLATFORM_META[video.platform] || PLATFORM_META.OTHER;
+    const primaryThumb = isSafeImageUrl(video.thumbnail_url) ? video.thumbnail_url : "";
+    const prodFallback = isSafeImageUrl(video.product_image_url) ? video.product_image_url : "";
+    const title = escHtml(video.title);
+    const desc = escHtml(video.description || "");
+    const safeUrl = escHtml(video.video_url);
+    const productLink =
+      video.product_slug && video.product_name
+        ? `<a href="/san-pham/${encodeURIComponent(video.product_slug)}" class="inline-flex items-center gap-1.5 rounded-lg bg-[#F3F6FC] hover:bg-[#E8ECF8] border border-[#E2E8F0] px-2.5 py-1.5 text-xs font-bold text-[#1E2B6B] transition-colors max-w-full">
+            ${iconSvg.store}
+            <span class="truncate">${escHtml(video.product_name)}</span>
+          </a>`
+        : "";
+
+    const thumbHtml = primaryThumb
+      ? `<img src="${escHtml(primaryThumb)}" data-fallback-src="${escHtml(prodFallback)}" alt="${title}" loading="lazy" decoding="async" class="video-card-img w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+         <div class="hidden w-full h-full">${renderFallbackBanner(meta)}</div>`
+      : renderFallbackBanner(meta);
+
+    return `<article data-video-card data-platform="${escHtml(video.platform)}" class="group flex flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white shadow-xs hover:border-[#FF8A15] hover:shadow-lg transition-all duration-200">
+      <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" aria-label="Mở video ${title} trên ${escHtml(meta.label)}" class="relative block aspect-video w-full overflow-hidden bg-[#0F172A]">
+        ${thumbHtml}
+        <span class="absolute top-3 left-3 z-10 inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-extrabold shadow-sm ${meta.badgeClass}">${escHtml(meta.label)}</span>
+        <span class="absolute inset-0 z-10 flex items-center justify-center bg-black/20 group-hover:bg-black/35 transition-colors">
+          <span class="flex h-14 w-14 items-center justify-center rounded-full bg-white/92 text-[#0F172A] shadow-xl group-hover:scale-110 transition-transform">${iconSvg.play}</span>
+        </span>
+      </a>
+      <div class="flex flex-1 flex-col p-5 gap-3">
+        <h2 class="font-display text-base font-extrabold text-[#0F172A] leading-snug line-clamp-2">
+          <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="hover:text-[#1E2B6B] transition-colors">${title}</a>
+        </h2>
+        ${desc ? `<p class="text-sm text-[#475569] leading-relaxed line-clamp-2">${desc}</p>` : ""}
+        ${productLink ? `<div class="pt-0.5">${productLink}</div>` : ""}
+        <div class="mt-auto pt-2">
+          <a href="${safeUrl}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-[#1E2B6B] hover:bg-[#FF8A15] text-white hover:text-[#0F1638] px-4 py-2.5 text-xs font-extrabold uppercase tracking-wide transition-colors">
+            <span>${escHtml(meta.cta)}</span>
+            ${iconSvg.arrowRight}
+          </a>
+        </div>
+      </div>
+    </article>`;
+  }
+
+  function bindImageFallbacks() {
+    gridEl?.querySelectorAll("img.video-card-img").forEach((img) => {
+      img.addEventListener("error", () => {
+        const fallbackSrc = img.getAttribute("data-fallback-src") || "";
+        if (fallbackSrc && img.getAttribute("src") !== fallbackSrc) {
+          img.setAttribute("src", fallbackSrc);
+          img.setAttribute("data-fallback-src", "");
+          return;
+        }
+        img.classList.add("hidden");
+        img.nextElementSibling?.classList.remove("hidden");
+      });
+    });
+  }
+
+  function updateView() {
+    const filtered = activePlatform
+      ? allVideos.filter((v) => v.platform === activePlatform)
+      : allVideos;
+
+    loadingEl?.classList.add("hidden");
+    errorEl?.classList.add("hidden");
+
+    if (countEl) {
+      countEl.textContent = `${filtered.length} video`;
+    }
+
+    if (filtered.length === 0) {
+      gridEl?.classList.add("hidden");
+      if (gridEl) gridEl.innerHTML = "";
+      emptyEl?.classList.remove("hidden");
+      return;
+    }
+
+    emptyEl?.classList.add("hidden");
+    if (gridEl) {
+      gridEl.innerHTML = filtered.map(renderVideoCard).join("");
+      gridEl.classList.remove("hidden");
+      bindImageFallbacks();
+    }
+  }
+
+  function setActiveTab(platform) {
+    activePlatform = platform;
+    document.querySelectorAll(".video-tab-btn").forEach((btn) => {
+      const match = (btn.getAttribute("data-platform-filter") || "") === platform;
+      btn.setAttribute("aria-pressed", match ? "true" : "false");
+      btn.className = match
+        ? "video-tab-btn min-h-[40px] px-4 py-1.5 rounded-xl border text-xs font-extrabold transition-colors cursor-pointer bg-[#1E2B6B] text-white border-[#1E2B6B]"
+        : "video-tab-btn min-h-[40px] px-4 py-1.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer bg-[#F8FAFC] text-[#334155] border-[#CBD5E1] hover:border-[#1E2B6B] hover:text-[#1E2B6B]";
+    });
+    updateView();
+  }
+
+  async function loadVideos() {
+    loadingEl?.classList.remove("hidden");
+    gridEl?.classList.add("hidden");
+    emptyEl?.classList.add("hidden");
+    errorEl?.classList.add("hidden");
+    try {
+      const res = await fetch("/api/videos", { headers: { Accept: "application/json" } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      allVideos = Array.isArray(data?.videos) ? data.videos : [];
+      updateView();
+    } catch {
+      loadingEl?.classList.add("hidden");
+      errorEl?.classList.remove("hidden");
+      if (countEl) countEl.textContent = "Không tải được video";
+    }
+  }
+
+  document.querySelectorAll(".video-tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      setActiveTab(btn.getAttribute("data-platform-filter") || "");
+    });
+  });
+
+  document.getElementById("videos-retry-btn")?.addEventListener("click", loadVideos);
+  loadVideos();
+</script>

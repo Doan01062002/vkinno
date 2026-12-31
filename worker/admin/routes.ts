@@ -19,3 +19,4 @@ import './vouchers';
 import './website';
 import './notifications';
 import './reviews';
+import './videos';

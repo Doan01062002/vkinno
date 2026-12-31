@@ -24,6 +24,7 @@ const STOREFRONT_PAGES = [
   { path: '/giai-phap-gara', label: 'Sỉ Gara & Solar', role: 'Bảng giá sỉ 20–40% & form nhận báo giá B2B' },
   { path: '/bossman-creator', label: 'Bossman KOC', role: 'Đăng ký KOC nhận mẫu dùng thử & affiliate' },
   { path: '/cam-nang', label: 'Cẩm nang kỹ thuật', role: 'Hệ thống bài SEO/GEO & viết bài AI tự động' },
+  { path: '/video-huong-dan', label: 'Video hướng dẫn', role: 'Video hướng dẫn thực tế gắn link YouTube, TikTok, Shopee kèm ảnh đại diện' },
   { path: '/gioi-thieu', label: 'Giới thiệu', role: 'Pháp nhân Công ty TNHH Công nghệ Vĩnh Khang' },
   { path: '/lien-he', label: 'Liên hệ', role: 'Hotline, địa chỉ kho & form gửi tư vấn' },
   { path: '/chinh-sach', label: 'Chính sách & Pháp lý', role: 'Đổi trả 7 ngày, vận chuyển, bảo mật 91/2025' },

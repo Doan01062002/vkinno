@@ -19,6 +19,8 @@ import { loadResolvedCatalog, type BomComponentDetail, type ResolvedCatalogProdu
 import { runBlogDaily } from "./blog/generate";
 import { evaluateVoucher, type ValidatedVoucher } from "./lib/vouchers";
 import { readPublicSiteConfig } from "./lib/site-config";
+import { listPublicTutorialVideos } from "./lib/videos";
+import { VIDEO_PLATFORMS, type VideoPlatform } from "../src/shared/videos";
 
 const PANCAKE_SYNC_CRON = "*/15 * * * *";
 import "./admin/routes";
@@ -403,6 +405,23 @@ export default {
         const config = await readPublicSiteConfig(env.DB);
         return jsonResponse(
           { ok: true, config },
+          200,
+          { "Cache-Control": "public, max-age=30, must-revalidate" }
+        );
+      }
+
+      if (path === "/api/videos" && method === "GET") {
+        const sku = (url.searchParams.get("sku") || url.searchParams.get("product_sku") || "").trim().slice(0, 64);
+        const rawPlatform = (url.searchParams.get("platform") || "").trim().toUpperCase();
+        const platform = (VIDEO_PLATFORMS as readonly string[]).includes(rawPlatform)
+          ? (rawPlatform as VideoPlatform)
+          : undefined;
+        const videos = await listPublicTutorialVideos(env.DB, {
+          sku: sku || undefined,
+          platform,
+        });
+        return jsonResponse(
+          { ok: true, videos },
           200,
           { "Cache-Control": "public, max-age=30, must-revalidate" }
         );

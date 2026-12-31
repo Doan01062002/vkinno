@@ -80,10 +80,18 @@ export interface ImageUploaderProps {
   /** Đường dẫn ảnh hiện tại (`/files/products/…` hoặc URL ngoài). */
   value: string;
   onChange: (url: string) => void;
+  /** Nhãn truy cập cho ô chọn tệp và ảnh xem trước. */
+  alt?: string;
+  inputLabel?: string;
 }
 
 /** Chọn ảnh → tự co & nén WebP → xem trước → tải lên POST /uploads/image → dùng URL /files. */
-export function ImageUploader({ value, onChange }: ImageUploaderProps) {
+export function ImageUploader({
+  value,
+  onChange,
+  alt = 'Ảnh sản phẩm',
+  inputLabel = 'Chọn ảnh sản phẩm',
+}: ImageUploaderProps) {
   const toast = useToast();
   const inputRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -125,7 +133,7 @@ export function ImageUploader({ value, onChange }: ImageUploaderProps) {
     <div className="flex items-center gap-3">
       <div className="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-line bg-subtle">
         {shown ? (
-          <img src={shown} alt="Ảnh sản phẩm" className="h-full w-full object-cover" />
+          <img src={shown} alt={alt} className="h-full w-full object-cover" />
         ) : (
           <ImagePlus size={24} className="text-muted" aria-hidden />
         )}
@@ -135,7 +143,7 @@ export function ImageUploader({ value, onChange }: ImageUploaderProps) {
           ref={inputRef}
           type="file"
           accept={TYPES.join(',')}
-          aria-label="Chọn ảnh sản phẩm"
+          aria-label={inputLabel}
           className="sr-only"
           onChange={(e) => {
             const f = e.target.files?.[0];

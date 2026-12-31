@@ -11,6 +11,8 @@ import {
   type PublicReview,
   type ReviewSummary,
 } from './lib/reviews';
+import { listPublicTutorialVideos, type PublicTutorialVideo } from './lib/videos';
+import { VIDEO_PLATFORM_META } from '../src/shared/videos';
 import type { Env } from './lib/env';
 import { esc, jsonForScript } from './blog/html';
 import { SITE_URL, fillShell } from './blog/render';
@@ -598,6 +600,47 @@ const EMPTY_REVIEW_SUMMARY: ReviewSummary = {
   breakdown: { '5': 0, '4': 0, '3': 0, '2': 0, '1': 0 },
 };
 
+function renderTutorialVideosSection(videos: PublicTutorialVideo[]): string {
+  if (!videos || videos.length === 0) return '';
+  const cards = videos
+    .map((v) => {
+      const meta = VIDEO_PLATFORM_META[v.platform] ?? VIDEO_PLATFORM_META.OTHER;
+      const thumb = v.thumbnail_url || '';
+      const mediaHtml = thumb
+        ? `<img src="${esc(thumb)}" alt="${esc(v.title)}" loading="lazy" decoding="async" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" onerror="this.style.display='none'; this.nextElementSibling?.classList.remove('hidden');" />
+           <div class="hidden w-full h-full bg-gradient-to-br ${meta.surfaceClass} flex items-center justify-center p-4 text-center text-white font-display font-bold text-xs">${esc(meta.label)}</div>`
+        : `<div class="w-full h-full bg-gradient-to-br ${meta.surfaceClass} flex items-center justify-center p-4 text-center text-white font-display font-bold text-xs">${esc(meta.label)}</div>`;
+      return `<a href="${esc(v.video_url)}" target="_blank" rel="noopener noreferrer" data-tutorial-video-card class="group flex flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] hover:border-[#FF8A15] hover:shadow-md transition-all">
+        <div class="relative aspect-video w-full overflow-hidden bg-[#0F172A]">
+          ${mediaHtml}
+          <span class="absolute top-2.5 left-2.5 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${meta.badgeClass} shadow-xs">${esc(meta.label)}</span>
+          <span class="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/30 transition-colors">
+            <span class="flex h-12 w-12 items-center justify-center rounded-full bg-white/90 text-[#0F172A] shadow-md group-hover:scale-110 transition-transform">${svg('play', 'text-lg')}</span>
+          </span>
+        </div>
+        <div class="p-4 flex flex-col flex-1 gap-2">
+          <h3 class="text-sm font-extrabold text-[#0F172A] line-clamp-2 group-hover:text-[#1E2B6B]">${esc(v.title)}</h3>
+          ${v.description ? `<p class="text-xs text-[#475569] line-clamp-2 leading-relaxed">${esc(v.description)}</p>` : ''}
+          <span class="mt-auto pt-1 inline-flex items-center gap-1.5 text-xs font-extrabold text-[#1E2B6B] group-hover:text-[#A84B00]">${esc(meta.ctaLabel)} ${svg('arrow-right', 'text-xs')}</span>
+        </div>
+      </a>`;
+    })
+    .join('');
+
+  return `<section id="video-huong-dan-san-pham" data-product-tutorial-videos class="bg-white p-6 sm:p-8 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-5">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+      <div>
+        <h2 class="text-base sm:text-lg font-extrabold text-[#0F172A] uppercase tracking-wider font-montserrat">Video hướng dẫn sử dụng</h2>
+        <p class="text-xs sm:text-sm text-[#475569] mt-0.5">Bấm vào từng video để xem hướng dẫn thực tế trên YouTube, TikTok hoặc Shopee.</p>
+      </div>
+      <a href="/video-huong-dan" class="inline-flex items-center gap-1.5 min-h-[40px] text-xs font-extrabold text-[#1E2B6B] hover:text-[#A84B00] uppercase tracking-wide">
+        <span>Xem tất cả video</span> ${svg('move-right')}
+      </a>
+    </div>
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">${cards}</div>
+  </section>`;
+}
+
 export function renderDetailBody(
   product: ResolvedCatalogProduct,
   related: ResolvedCatalogProduct[],
@@ -605,6 +648,7 @@ export function renderDetailBody(
   flatShipping: number,
   catalogProducts: ResolvedCatalogProduct[] = [],
   reviewData: { summary: ReviewSummary; reviews: PublicReview[] } = { summary: EMPTY_REVIEW_SUMMARY, reviews: [] },
+  tutorialVideos: PublicTutorialVideo[] = [],
 ): string {
   const specBadgeText =
     product.volume_ml > 0 || product.is_combo === 1 || product.variant_label
@@ -809,6 +853,8 @@ export function renderDetailBody(
   }
 
   ${product.demo_video ? renderDemoVideoSection(product.demo_video) : ''}
+
+  ${renderTutorialVideosSection(tutorialVideos)}
 
   <div class="bg-white p-6 sm:p-8 rounded-2xl border border-[#E2E8F0] shadow-xs space-y-6">
     <div class="flex items-center gap-6 border-b border-[#E2E8F0]">
@@ -1142,7 +1188,10 @@ export async function handleProductsPublic(request: Request, env: Env, url: URL,
     const sameCat = activeOthers.filter((p) => p.category_name === product.category_name);
     const related = [...sameCat, ...activeOthers.filter((p) => p.category_name !== product.category_name)].slice(0, 4);
 
-    const reviewData = await getReviewSummaryAndList(env.DB, product.sku, { page: 1, pageSize: 10 });
+    const [reviewData, tutorialVideos] = await Promise.all([
+      getReviewSummaryAndList(env.DB, product.sku, { page: 1, pageSize: 10 }),
+      listPublicTutorialVideos(env.DB, { sku: product.sku, limit: 6 }),
+    ]);
 
     const seo = buildDynamicSeo(product);
     const shippingFee = shippingFeeForPrice(
@@ -1213,6 +1262,7 @@ export async function handleProductsPublic(request: Request, env: Env, url: URL,
         siteConfig.flat_shipping_fee_vnd,
         activeCatalog,
         reviewData,
+        tutorialVideos,
       ),
       robots: product.is_active === 0 ? 'noindex, nofollow' : undefined,
     });

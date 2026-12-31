@@ -9,6 +9,7 @@ const navItems = [
   { name: "Sỉ Gara & Solar", href: "/giai-phap-gara" },
   { name: "Bossman KOC", href: "/bossman-creator" },
   { name: "Cẩm nang", href: "/cam-nang" },
+  { name: "Video hướng dẫn", href: "/video-huong-dan" },
   { name: "Giới thiệu", href: "/gioi-thieu" },
   { name: "Liên hệ", href: "/lien-he" },
 ];
@@ -250,7 +251,7 @@ const searchList = products.map((p) => ({
         </div>
       </div>
 
-      <div class="flex items-center space-x-5 text-xs font-display font-bold tracking-wide uppercase text-white py-1">
+      <div class="flex items-center space-x-3.5 xl:space-x-5 text-xs font-display font-bold tracking-wide uppercase text-white py-1 whitespace-nowrap">
         {navItems.map((item) => {
           const isActive =
             currentPath === item.href || (item.href !== "/" && currentPath.startsWith(item.href));
